@@ -49,7 +49,7 @@ v1.2.5  (2026-12-18)
 ----------------------------------------------------------------
 
 CRM2 (ПРОД)
-  - Переход на прод-API: https://crm2.hostco.ru:1337.
+  - Переход на прод-API.
   - Авторизация: только Bearer-токен (OAuth client_credentials
     и заголовок X-Hostco-User убраны).
   - Пути: /api/external/... (SparePartStatuses/All,
@@ -163,7 +163,7 @@ v1.0.0  (2026-12-16)
 
 CRM2
   - Полноценная интеграция (вместо заглушки):
-      OAuth2 client_credentials (auth.hostco.ru/connect/token)
+      OAuth2 client_credentials (connect/token)
       Bearer-токен + X-Hostco-User
       get_stock_info() → total/base/analogs (Готово к использованию + REF)
   - В настройках — секция «CRM2 API»: логин, ключ, «Тест подключения».
@@ -261,7 +261,7 @@ v1.9.9  (2026-12-15)
 
 CRM2 API (НОВОЕ)
   - Полноценная интеграция с CRM2 вместо заглушки.
-  - Авторизация: OAuth2 client_credentials (auth.hostco.ru/connect/token)
+  - Авторизация: OAuth2 client_credentials (connect/token)
     + заголовки Authorization: Bearer и X-Hostco-User.
   - Метод get_stock_qty() считает остатки по статусам
     «Готово к использованию» и «REF».
