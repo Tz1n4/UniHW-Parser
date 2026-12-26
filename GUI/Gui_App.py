@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QSettings
 from PyQt6.QtGui import QFont, QGuiApplication, QColor, QAction, QKeySequence
 
-from GUI.GUI_Workers import SingleWorker, BatchWorker, QuickScanWorker
+from GUI.GUI_Workers import SingleWorker, BatchWorker, QuickScanWorker, ServerArchiveFolderWorker
 from GUI.GUI_Settings import SettingsDialog
 from GUI.GUI_Dialogs.GUI_Dialog_Detailed_Analysis import DetailedAnalysisDialog
 from GUI.GUI_Dialogs.GUI_Dialog_Customer import CustomerDialog
@@ -36,6 +36,7 @@ from Utils.Utils_Constants import (
     PARSER_NAME, PARSER_VERSION, SUPPORTED_VERSIONS_DESCRIPTION, USEFUL_LINKS
 )
 from Utils.Utils_Locale import tr, trf
+from Utils.Utils_Archive import is_archive, find_datacollect_archives
 
 
 class HuaHWTrackerGUI(QMainWindow):
@@ -50,7 +51,7 @@ class HuaHWTrackerGUI(QMainWindow):
         self.scan_worker = None
         self.last_excel_path = ""
 
-        # Режимы работы: 0 = Single, 1 = Batch, 2-4 = WIP
+        # Режимы: 0=single, 1=batch, 2=server_archive, 3=server_archive_folder
         self.current_mode_idx = 1
 
         self.detailed_components = []
@@ -62,7 +63,6 @@ class HuaHWTrackerGUI(QMainWindow):
 
         self._initializing = False
 
-        # лог: старт GUI
         try:
             from Utils.Utils_Logger import info
             info("GUI started")
@@ -92,7 +92,7 @@ class HuaHWTrackerGUI(QMainWindow):
         last_file = self.settings.value("General/last_file", "", type=str)
         last_folder = self.settings.value("General/last_folder", "", type=str)
 
-        if self.is_batch_mode():
+        if self.is_batch_mode() or self.is_server_archive_folder_mode():
             if last_folder:
                 self.path_edit.setText(last_folder)
                 self._start_quick_scan(last_folder)
@@ -137,7 +137,7 @@ class HuaHWTrackerGUI(QMainWindow):
     def _save_settings(self):
         path = self.path_edit.text().strip()
         if path:
-            if self.is_batch_mode():
+            if self.is_batch_mode() or self.is_server_archive_folder_mode():
                 self.settings.setValue("General/last_folder", path)
             else:
                 self.settings.setValue("General/last_file", path)
@@ -156,7 +156,7 @@ class HuaHWTrackerGUI(QMainWindow):
     def _save_on_change(self):
         path = self.path_edit.text().strip()
         if path:
-            if self.is_batch_mode():
+            if self.is_batch_mode() or self.is_server_archive_folder_mode():
                 self.settings.setValue("General/last_folder", path)
             else:
                 self.settings.setValue("General/last_file", path)
@@ -198,26 +198,33 @@ class HuaHWTrackerGUI(QMainWindow):
     def is_batch_mode(self):
         return self.current_mode_idx == 1
 
-    def is_wip_mode(self):
-        return self.current_mode_idx >= 2
+    def is_server_archive_mode(self):
+        return self.current_mode_idx == 2
+
+    def is_server_archive_folder_mode(self):
+        return self.current_mode_idx == 3
+
+    def is_server_mode(self):
+        return self.is_server_archive_mode() or self.is_server_archive_folder_mode()
 
     def _on_mode_changed(self, idx):
         self.current_mode_idx = idx
 
-        if self.is_wip_mode():
-            self.action_btn.setEnabled(False)
-            self.browse_btn.setEnabled(False)
-            self.path_edit.clear()
-        else:
-            self.action_btn.setEnabled(True)
-            self.browse_btn.setEnabled(True)
+        self.action_btn.setEnabled(True)
+        self.browse_btn.setEnabled(True)
 
-            if idx == 0:
-                self.path_edit.setPlaceholderText(tr("placeholder_file"))
-                self.browse_btn.setText(tr("browse"))
-            else:
-                self.path_edit.setPlaceholderText(tr("placeholder_folder"))
-                self.browse_btn.setText(tr("btn_browse_folder"))
+        if self.is_server_archive_mode():
+            self.path_edit.setPlaceholderText(tr("placeholder_server_archive"))
+            self.browse_btn.setText(tr("browse"))
+        elif self.is_server_archive_folder_mode():
+            self.path_edit.setPlaceholderText(tr("placeholder_server_archive_folder"))
+            self.browse_btn.setText(tr("btn_browse_folder"))
+        elif idx == 0:
+            self.path_edit.setPlaceholderText(tr("placeholder_file"))
+            self.browse_btn.setText(tr("browse"))
+        else:
+            self.path_edit.setPlaceholderText(tr("placeholder_folder"))
+            self.browse_btn.setText(tr("btn_browse_folder"))
 
         self.path_edit.clear()
         self.last_excel_path = ""
@@ -240,7 +247,7 @@ class HuaHWTrackerGUI(QMainWindow):
 
         self.systems_table.setRowCount(0)
 
-        self.scan_worker = QuickScanWorker(path, self.is_batch_mode())
+        self.scan_worker = QuickScanWorker(path, self.is_batch_mode() or self.is_server_archive_folder_mode())
         self.scan_worker.system_found_signal.connect(self.add_system_row)
         self.scan_worker.finished_signal.connect(
             lambda: self.status_bar.showMessage(tr("ready"), 3000)
@@ -274,10 +281,18 @@ class HuaHWTrackerGUI(QMainWindow):
             self._start_quick_scan(path)
 
         elif os.path.isfile(path):
-            if path.lower().endswith(".txt"):
+            low = path.lower()
+            if low.endswith(".txt"):
                 self.mode_combo.setCurrentIndex(0)
                 self.path_edit.setText(path)
                 self.append_to_console(f"[Drop] File dropped: {path}")
+                self._save_on_change()
+                self.tabs.setCurrentIndex(1)
+                self._start_quick_scan(path)
+            elif is_archive(path) and low.endswith(".zip") and os.path.basename(low).startswith("datacollect"):
+                self.mode_combo.setCurrentIndex(2)
+                self.path_edit.setText(path)
+                self.append_to_console(f"[Drop] Server archive dropped: {path}")
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(path)
@@ -289,7 +304,7 @@ class HuaHWTrackerGUI(QMainWindow):
         event.acceptProposedAction()
 
     # --------------------------------------------------------------------------
-    # ИНТЕРФЕЙС (вариант B: тулбар + контент)
+    # ИНТЕРФЕЙС
     # --------------------------------------------------------------------------
 
     def init_ui(self):
@@ -315,9 +330,8 @@ class HuaHWTrackerGUI(QMainWindow):
         self.mode_combo.addItems([
             tr("combo_mode_single"),
             tr("combo_mode_batch"),
-            tr("combo_mode_archive"),
-            tr("combo_mode_archive_folder"),
-            tr("combo_mode_auto"),
+            tr("combo_mode_server_archive"),
+            tr("combo_mode_server_archive_folder"),
         ])
         self.mode_combo.setStyleSheet("""
             QComboBox {
@@ -485,7 +499,7 @@ class HuaHWTrackerGUI(QMainWindow):
 
         self.tabs.setCurrentIndex(0)
 
-        if self.is_batch_mode():
+        if self.is_batch_mode() or self.is_server_archive_folder_mode():
             self._set_action_state("running")
         else:
             self._set_action_state("single")
@@ -508,9 +522,21 @@ class HuaHWTrackerGUI(QMainWindow):
         verbose_logging = self.settings.value("General/verbose_logging", False, type=bool)
 
         if info:
-            info(f"Parser start (batch={self.is_batch_mode()}) path={path}")
+            info(f"Parser start (mode={self.current_mode_idx}) path={path}")
 
-        if self.is_batch_mode():
+        if self.is_server_archive_folder_mode():
+            self.append_to_console(tr("console_start_batch"))
+            self.append_to_console(trf("console_folder", path=path))
+            self.append_to_console("=" * 60)
+            self.progress_bar.setRange(0, 0)
+            self.worker = ServerArchiveFolderWorker(
+                path, customer=customer, project=project
+            )
+            self.worker.log_signal.connect(self.append_to_console)
+            self.worker.system_signal.connect(self.add_system_row)
+            self.worker.progress_signal.connect(self.update_batch_progress)
+            self.worker.finished_signal.connect(self.on_finished)
+        elif self.is_batch_mode():
             self.append_to_console(tr("console_start_batch"))
             self.append_to_console(trf("console_folder", path=path))
             self.append_to_console("=" * 60)
@@ -531,7 +557,8 @@ class HuaHWTrackerGUI(QMainWindow):
             self.progress_bar.setValue(0)
             self.worker = SingleWorker(
                 path, include_synthetic=include_synthetic,
-                verbose_logging=verbose_logging, customer=customer, project=project
+                verbose_logging=verbose_logging, customer=customer, project=project,
+                mode=self.current_mode_idx
             )
             self.worker.log_signal.connect(self.append_to_console)
             self.worker.system_signal.connect(self.add_system_row)
@@ -604,6 +631,29 @@ class HuaHWTrackerGUI(QMainWindow):
         if not (default_folder and os.path.isdir(default_folder)):
             default_folder = ""
 
+        if self.is_server_archive_mode():
+            file_path, _ = QFileDialog.getOpenFileName(
+                self, tr("menu_open_file"), default_folder,
+                "Archives (*.zip);;All Files (*)"
+            )
+            if file_path:
+                self.path_edit.setText(file_path)
+                self._save_on_change()
+                self.tabs.setCurrentIndex(1)
+                self._start_quick_scan(file_path)
+            return
+
+        if self.is_server_archive_folder_mode():
+            folder = QFileDialog.getExistingDirectory(
+                self, tr("menu_open_folder"), default_folder
+            )
+            if folder:
+                self.path_edit.setText(folder)
+                self._save_on_change()
+                self.tabs.setCurrentIndex(1)
+                self._start_quick_scan(folder)
+            return
+
         if self.is_batch_mode():
             folder = QFileDialog.getExistingDirectory(
                 self, tr("menu_open_folder"), default_folder
@@ -629,9 +679,25 @@ class HuaHWTrackerGUI(QMainWindow):
         if not path:
             QMessageBox.warning(
                 self, tr("error"),
-                tr("warn_select_folder") if self.is_batch_mode() else tr("warn_select_file")
+                tr("warn_select_folder") if (self.is_batch_mode() or self.is_server_archive_folder_mode()) else tr("warn_select_file")
             )
             return False
+
+        if self.is_server_archive_mode():
+            if not os.path.exists(path):
+                QMessageBox.warning(self, tr("error"), tr("warn_file_not_found"))
+                return False
+            return True
+
+        if self.is_server_archive_folder_mode():
+            if not os.path.isdir(path):
+                QMessageBox.warning(self, tr("error"), tr("warn_invalid_folder"))
+                return False
+            archives = find_datacollect_archives(path)
+            if not archives:
+                QMessageBox.warning(self, tr("error"), tr("err_archive_empty"))
+                return False
+            return True
 
         if self.is_batch_mode():
             if not os.path.isdir(path):
@@ -644,7 +710,7 @@ class HuaHWTrackerGUI(QMainWindow):
         return True
 
     def stop_parser(self):
-        if self.worker and isinstance(self.worker, BatchWorker):
+        if self.worker and isinstance(self.worker, (BatchWorker, ServerArchiveFolderWorker)):
             self.worker.request_stop()
             self._set_action_state("stopping")
             self.append_to_console("")
@@ -1136,7 +1202,7 @@ class HuaHWTrackerGUI(QMainWindow):
                 if read_crm_enabled() != old_crm_enabled:
                     changed.append("crm_enabled")
                 if read_crm_token() != old_crm_token:
-                    changed.append("crm_token")  # значение не пишем
+                    changed.append("crm_token")
                 if read_log_cleanup_enabled() != old_cleanup_enabled:
                     changed.append("log_cleanup_enabled")
                 if read_log_cleanup_days() != old_cleanup_days:

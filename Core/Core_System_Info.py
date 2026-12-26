@@ -19,9 +19,10 @@ def parse_system_info(content):
     vendor = detect_vendor(content)
 
     if vendor == "huawei":
+        if _is_huawei_server(content):
+            return _parse_huawei_server_system_info(content)
         return _parse_huawei_system_info(content)
 
-    # На будущее: elif vendor == "hpe": ...
     return {
         "vendor":   vendor or "unknown",
         "name":     "N/A",
@@ -34,7 +35,7 @@ def parse_system_info(content):
 
 
 def _parse_huawei_system_info(content):
-    """Разбор шапки лога Huawei."""
+    """Разбор шапки лога Huawei (СХД)."""
     m = re.search(r'System Name:\s*(.+)', content)
     name = m.group(1).strip() if m else "N/A"
 
@@ -63,6 +64,49 @@ def _parse_huawei_system_info(content):
     }
 
 
+def _is_huawei_server(content):
+    if not content:
+        return False
+    markers = (
+        "FRU Device Description",
+        "Product Name          : 2288H",
+        "Product Serial Number :",
+        "iBMC",
+    )
+    return any(m in content for m in markers)
+
+
+def _parse_huawei_server_system_info(content):
+    """Разбор шапки лога Huawei xFusion (сервер)."""
+    m = re.search(r'Extend label\s*:\s*Description=(.+)', content)
+    name = m.group(1).strip() if m else ""
+
+    if name:
+        name = re.split(r'\n\s*(?:IssueNumber|CLEICode|BOM|Model)=', name, maxsplit=1)[0].strip()
+    else:
+        m = re.search(r'Product Name\s*:\s*(.+)', content)
+        name = m.group(1).strip() if m else "N/A"
+
+    m = re.search(r'Product Serial Number\s*:\s*(\S+)', content)
+    serial = m.group(1).strip() if m else "N/A"
+
+    m = re.search(r'Model=([^\s,]+)', content)
+    model = m.group(1).strip() if m else name
+
+    m = re.search(r'Product FRU File ID\s*:\s*(\S+)', content)
+    fw = m.group(1).strip() if m else ""
+
+    return {
+        "vendor":   "huawei",
+        "name":     name,
+        "serial":   serial,
+        "model":    model,
+        "location": "N/A",
+        "fw":       fw,
+        "version":  "Srv_V5",
+    }
+
+
 # ==============================================================================
 # 2. ОПРЕДЕЛЕНИЕ ВЕНДОРА
 # ==============================================================================
@@ -70,10 +114,13 @@ def _parse_huawei_system_info(content):
 def detect_vendor(content):
     """
     Определяет вендора по маркерам в тексте лога.
-    Пока поддерживается только Huawei (по маркерам OceanStor / Dorado / Product Model).
+    Поддерживается Huawei (СХД и серверы xFusion).
     """
     if not content:
         return "unknown"
+
+    if _is_huawei_server(content):
+        return "huawei"
 
     markers_huawei = (
         "OceanStor", "Dorado", "Product Model:", "Product Serial Number:",
@@ -87,16 +134,10 @@ def detect_vendor(content):
 
 
 # ==============================================================================
-# 3. ОПРЕДЕЛЕНИЕ ВЕРСИИ СИСТЕМЫ (Huawei)
+# 3. ОПРЕДЕЛЕНИЕ ВЕРСИИ СИСТЕМЫ (Huawei СХД)
 # ==============================================================================
 
 def detect_version(model, fw, content):
-    """
-    Определяет версию системы Huawei по трём источникам (в порядке приоритета):
-    1) Product Model ("OceanStor Dorado 8000 V6" → V6)
-    2) Product Version ("V600R005C27" → V6)
-    3) Содержимое ("Control Board(", "Controller ID:" + "sfp info:" и т.д.)
-    """
     if model and model != "N/A":
         m = re.search(r'\bV(\d)\b', model)
         if m:

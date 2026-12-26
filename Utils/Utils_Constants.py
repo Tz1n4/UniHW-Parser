@@ -11,7 +11,7 @@ import os
 # 1. ОБЩИЕ СВЕДЕНИЯ О ПАРСЕРЕ
 # ==============================================================================
 
-PARSER_VERSION = "1.3.1"
+PARSER_VERSION = "1.3.4"
 PARSER_NAME = "UniHW-Parser"
 
 SUPPORTED_VERSIONS_DESCRIPTION = {
@@ -107,6 +107,10 @@ TYPE_TO_CATEGORY = {
     "SFP Module":       "SFP",
     "Memory":           "Memory",
     "Data Switch":      "Data Switch",
+    "CPU":              "CPU",
+    "Motherboard":      "Motherboard",
+    "Riser":            "Expansion Board",
+    "HDD Backplane":    "Backplane",
 }
 
 ENCLOSURE_CTE_CATEGORY = "Storage"
@@ -122,8 +126,12 @@ TYPE_PRIORITY = {
     "Fan":               60,
     "I/O Module":        70,
     "Expansion Board":   80,
+    "Riser":             82,
+    "HDD Backplane":     84,
     "SFP Module":        90,
     "Memory":            95,
+    "CPU":               8,
+    "Motherboard":       5,
     "System Disk Drive": 100,
 }
 

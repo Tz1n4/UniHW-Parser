@@ -11,17 +11,19 @@ GUI-вкладки сюда НЕ входят — они в GUI_Vendors_Details_
 """
 
 # ---------------------------------------------------------------------------
-# ZIP-парсеры (логи СХД)
+# ZIP-парсеры
 # ---------------------------------------------------------------------------
 
 from Vendors.Huawei.Huawei_ZIP_Parsers.Huawei_ZIP_Parser_Storage_V3 import V3Parser
 from Vendors.Huawei.Huawei_ZIP_Parsers.Huawei_ZIP_Parser_Storage_V5 import V5Parser
 from Vendors.Huawei.Huawei_ZIP_Parsers.Huawei_ZIP_Parser_Storage_V6 import V6Parser
+from Vendors.Huawei.Huawei_ZIP_Parsers.Huawei_ZIP_Parser_Srv_xFusion_V5 import xFusionV5Parser
 
 PARSERS = {
     "V3": V3Parser,
     "V5": V5Parser,
     "V6": V6Parser,
+    "Srv_V5": xFusionV5Parser,
 }
 
 # ---------------------------------------------------------------------------

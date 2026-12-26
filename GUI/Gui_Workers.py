@@ -3,14 +3,11 @@
 """
 Gui_Workers.py — фоновые потоки для GUI.
 
-QuickScanWorker — быстрое чтение шапки логов.
-SingleWorker    — одиночный парсинг + экспорт.
-BatchWorker     — пакетный парсинг + экспорт.
+QuickScanWorker — быстрое чтение шапки логов (txt, архив, пара txt).
+SingleWorker    — одиночный парсинг + экспорт (СХД / сервер).
+BatchWorker     — пакетный парсинг + экспорт (СХД).
+ServerArchiveFolderWorker — пакетный парсинг архивов Datacollect*.zip (серверы).
 ZIPRecheckWorker — перерасчёт ЗИП по CRM2.
-
-Если в Settings.ini включён CRM2 (crm_enabled=true),
-компоненты обогащаются полями stock_qty и stock_analogs
-через CRMChecker (Bearer-токен, crm_token).
 """
 
 import os
@@ -20,6 +17,9 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from Core.Core_System_Info import parse_system_info
 from Utils.Utils_Settings import (
     read_crm_enabled, read_crm_token,
+)
+from Utils.Utils_Archive import (
+    is_archive, extract_named_files, find_datacollect_archives,
 )
 
 
@@ -47,6 +47,47 @@ def _enrich_with_crm(components, checker, cache):
 
 
 # ==============================================================================
+# ВСПОМОГАТЕЛЬНОЕ: ЧТЕНИЕ ШАПКИ ДЛЯ ПРЕВЬЮ
+# ==============================================================================
+
+def _read_head_for_preview(path, is_batch=False):
+    """
+    Возвращает (sys_info, preview_log_path) для одного пути:
+      - .txt: читает первые 5000 байт;
+      - .zip архив сервера: извлекает fruinfo.txt;
+      - 'fru|config': читает fruinfo.
+    """
+    if not path:
+        return None, ""
+
+    if "|" in path:
+        fru_path = path.split("|")[0]
+        try:
+            with open(fru_path, "r", encoding="utf-8", errors="ignore") as f:
+                head = f.read(5000)
+            return parse_system_info(head), fru_path
+        except Exception:
+            return None, fru_path
+
+    if is_archive(path):
+        files = extract_named_files(path, {"fruinfo.txt"})
+        fru = files.get("fruinfo.txt", "")
+        if fru:
+            return parse_system_info(fru), path
+        return None, path
+
+    if os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                head = f.read(5000)
+            return parse_system_info(head), path
+        except Exception:
+            return None, path
+
+    return None, path
+
+
+# ==============================================================================
 # QUICK SCAN
 # ==============================================================================
 
@@ -62,12 +103,40 @@ class QuickScanWorker(QThread):
         self.is_batch = is_batch
 
     def run(self):
-        if not self.is_batch:
-            files = [self.path]
-        else:
-            if not os.path.isdir(self.path):
-                self.finished_signal.emit()
-                return
+        # --- Пара txt: "fru|config" ---
+        if "|" in self.path:
+            sys_info, log_path = _read_head_for_preview(self.path)
+            if sys_info and not (sys_info.get("name") == "N/A" and sys_info.get("model") == "N/A"):
+                self.system_found_signal.emit({
+                    "name":       sys_info.get("name", "N/A"),
+                    "model":      sys_info.get("model", "N/A"),
+                    "version":    sys_info.get("version", "N/A"),
+                    "fw":         sys_info.get("fw", ""),
+                    "serial":     sys_info.get("serial", "N/A"),
+                    "components": "",
+                    "log_path":   log_path,
+                })
+            self.finished_signal.emit()
+            return
+
+        # --- Один архив сервера ---
+        if os.path.isfile(self.path) and is_archive(self.path):
+            sys_info, log_path = _read_head_for_preview(self.path)
+            if sys_info and not (sys_info.get("name") == "N/A" and sys_info.get("model") == "N/A"):
+                self.system_found_signal.emit({
+                    "name":       sys_info.get("name", "N/A"),
+                    "model":      sys_info.get("model", "N/A"),
+                    "version":    sys_info.get("version", "N/A"),
+                    "fw":         sys_info.get("fw", ""),
+                    "serial":     sys_info.get("serial", "N/A"),
+                    "components": "",
+                    "log_path":   log_path,
+                })
+            self.finished_signal.emit()
+            return
+
+        # --- Папка: txt (СХД) или архивы Datacollect (серверы) ---
+        if self.is_batch and os.path.isdir(self.path):
             try:
                 files = sorted([
                     os.path.join(self.path, f)
@@ -77,31 +146,32 @@ class QuickScanWorker(QThread):
             except Exception:
                 files = []
 
+            if not files:
+                files = find_datacollect_archives(self.path)
+
+        else:
+            files = [self.path] if self.path else []
+
         for fpath in files:
             if not os.path.exists(fpath):
                 continue
 
-            try:
-                with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                    head = f.read(5000)
+            sys_info, log_path = _read_head_for_preview(fpath)
+            if not sys_info:
+                continue
 
-                sys_info = parse_system_info(head)
+            if sys_info.get("name") == "N/A" and sys_info.get("model") == "N/A":
+                continue
 
-                if sys_info.get("name") == "N/A" and sys_info.get("model") == "N/A":
-                    continue
-
-                row = {
-                    "name":       sys_info.get("name", "N/A"),
-                    "model":      sys_info.get("model", "N/A"),
-                    "version":    sys_info.get("version", "N/A"),
-                    "fw":         sys_info.get("fw", ""),
-                    "serial":     sys_info.get("serial", "N/A"),
-                    "components": "",
-                    "log_path":   fpath,
-                }
-                self.system_found_signal.emit(row)
-            except Exception:
-                pass
+            self.system_found_signal.emit({
+                "name":       sys_info.get("name", "N/A"),
+                "model":      sys_info.get("model", "N/A"),
+                "version":    sys_info.get("version", "N/A"),
+                "fw":         sys_info.get("fw", ""),
+                "serial":     sys_info.get("serial", "N/A"),
+                "components": "",
+                "log_path":   log_path,
+            })
 
         self.finished_signal.emit()
 
@@ -111,20 +181,22 @@ class QuickScanWorker(QThread):
 # ==============================================================================
 
 class SingleWorker(QThread):
-    """Воркер для одиночного парсинга."""
+    """Воркер для одиночного парсинга (СХД txt / сервер архив / пара txt)."""
 
     log_signal = pyqtSignal(str)
     system_signal = pyqtSignal(dict)
     component_progress_signal = pyqtSignal(str, int)
-    finished_signal = pyqtSignal(bool, str, str)  # success, message, excel_path
+    finished_signal = pyqtSignal(bool, str, str)
 
-    def __init__(self, file_path, include_synthetic=False, verbose_logging=False, customer="", project=""):
+    def __init__(self, file_path, include_synthetic=False, verbose_logging=False,
+                 customer="", project="", mode=0):
         super().__init__()
         self.file_path = file_path
         self.include_synthetic = include_synthetic
         self.verbose_logging = verbose_logging
         self.customer = customer
         self.project = project
+        self.mode = mode  # 0=txt, 2=server archive, 3=server pair
 
     def run(self):
         try:
@@ -134,9 +206,31 @@ class SingleWorker(QThread):
             def progress_callback(text, percent):
                 self.component_progress_signal.emit(text, percent)
 
-            self.log_signal.emit(f"Reading file: {self.file_path}")
             parser = HuaweiStorageParser()
-            sys_info, components = parser.parse_file(self.file_path, progress_callback=progress_callback)
+
+            if self.mode == 3 and "|" in self.file_path:
+                fru_path, cfg_path = self.file_path.split("|", 1)
+                self.log_signal.emit(f"Reading fru:  {fru_path}")
+                self.log_signal.emit(f"Reading cfg:  {cfg_path}")
+                sys_info, components = parser.parse_server_files(
+                    fru_path, cfg_path, progress_callback=progress_callback
+                )
+                base_dir = os.path.dirname(os.path.abspath(fru_path))
+                name_hint = "server"
+            elif self.mode == 2 or is_archive(self.file_path):
+                self.log_signal.emit(f"Reading archive: {self.file_path}")
+                sys_info, components = parser.parse_archive(
+                    self.file_path, progress_callback=progress_callback
+                )
+                base_dir = os.path.dirname(os.path.abspath(self.file_path))
+                name_hint = os.path.splitext(os.path.basename(self.file_path))[0]
+            else:
+                self.log_signal.emit(f"Reading file: {self.file_path}")
+                sys_info, components = parser.parse_file(
+                    self.file_path, progress_callback=progress_callback
+                )
+                base_dir = os.path.dirname(os.path.abspath(self.file_path))
+                name_hint = os.path.splitext(os.path.basename(self.file_path))[0]
 
             self.log_signal.emit(f"System: {sys_info.get('name')}")
             self.log_signal.emit(f"Model: {sys_info.get('model')}")
@@ -161,13 +255,11 @@ class SingleWorker(QThread):
 
             self.log_signal.emit("Generating Excel...")
             exporter = ExcelExporter()
-            output_dir = os.path.dirname(os.path.abspath(self.file_path))
-            name_hint = os.path.splitext(os.path.basename(self.file_path))[0]
 
             result_path = exporter.export_single(
                 sys_info=sys_info,
                 components=components,
-                output_dir=output_dir,
+                output_dir=base_dir,
                 name_hint=name_hint,
                 include_synthetic=self.include_synthetic,
                 customer=self.customer,
@@ -183,7 +275,7 @@ class SingleWorker(QThread):
                 "fw": sys_info.get("fw", ""),
                 "serial": sys_info.get("serial", "N/A"),
                 "components": str(len(components)),
-                "log_path": self.file_path,
+                "log_path": self.file_path.split("|")[0] if "|" in self.file_path else self.file_path,
             }
             self.system_signal.emit(row)
             self.system_signal.emit({"_update_excel_path": result_path})
@@ -195,18 +287,19 @@ class SingleWorker(QThread):
 
 
 # ==============================================================================
-# BATCH
+# BATCH (СХД)
 # ==============================================================================
 
 class BatchWorker(QThread):
-    """Воркер для пакетного парсинга папки."""
+    """Воркер для пакетного парсинга папки (СХД, .txt)."""
 
     log_signal = pyqtSignal(str)
     system_signal = pyqtSignal(dict)
     progress_signal = pyqtSignal(int, int, str)
     finished_signal = pyqtSignal(bool, str, str)
 
-    def __init__(self, folder_path, include_synthetic=False, verbose_logging=False, customer="", project=""):
+    def __init__(self, folder_path, include_synthetic=False, verbose_logging=False,
+                 customer="", project=""):
         super().__init__()
         self.folder_path = folder_path
         self.include_synthetic = include_synthetic
@@ -244,7 +337,6 @@ class BatchWorker(QThread):
             success_count = 0
             error_count = 0
 
-            # --- CRM2: общий checker и кэш на весь batch ---
             crm_checker = None
             crm_cache = {}
             if read_crm_enabled():
@@ -337,6 +429,140 @@ class BatchWorker(QThread):
 
 
 # ==============================================================================
+# SERVER ARCHIVE FOLDER (папка с архивами Datacollect*.zip)
+# ==============================================================================
+
+class ServerArchiveFolderWorker(QThread):
+    """Воркер пакетного парсинга папки с архивами Datacollect*.zip (серверы)."""
+
+    log_signal = pyqtSignal(str)
+    system_signal = pyqtSignal(dict)
+    progress_signal = pyqtSignal(int, int, str)
+    finished_signal = pyqtSignal(bool, str, str)
+
+    def __init__(self, folder_path, customer="", project=""):
+        super().__init__()
+        self.folder_path = folder_path
+        self.customer = customer
+        self.project = project
+        self._is_stopped = False
+
+    def request_stop(self):
+        self._is_stopped = True
+
+    def run(self):
+        try:
+            from Core.Core_Dispatcher import HuaweiStorageParser
+            from Core.Core_Export_Excel.Core_Export_Excel_ZIP import ExcelExporter
+
+            if not os.path.isdir(self.folder_path):
+                self.finished_signal.emit(False, f"Not a folder: {self.folder_path}", "")
+                return
+
+            archives = find_datacollect_archives(self.folder_path)
+            if not archives:
+                self.finished_signal.emit(False, f"No Datacollect*.zip in {self.folder_path}", "")
+                return
+
+            total = len(archives)
+            self.log_signal.emit(f"Found {total} Datacollect archive(s)")
+
+            parser = HuaweiStorageParser()
+            systems_data = []
+            success_count = 0
+            error_count = 0
+
+            crm_checker = None
+            crm_cache = {}
+            if read_crm_enabled():
+                try:
+                    from Core.Core_CRM_Checker import CRMChecker
+                    crm_checker = CRMChecker(token=read_crm_token())
+                    self.log_signal.emit("CRM2: enabled")
+                except Exception as e:
+                    self.log_signal.emit(f"CRM2: ошибка инициализации — {e}")
+
+            for idx, archive_path in enumerate(archives, start=1):
+                if self._is_stopped:
+                    self.log_signal.emit("Stop requested. Finishing...")
+                    break
+
+                fname = os.path.basename(archive_path)
+                self.progress_signal.emit(idx, total, fname)
+                self.log_signal.emit(f">>> Processing [{idx}/{total}]: {fname}")
+
+                try:
+                    sys_info, components = parser.parse_archive(archive_path)
+
+                    if crm_checker is not None:
+                        _enrich_with_crm(components, crm_checker, crm_cache)
+
+                    systems_data.append((sys_info, components))
+
+                    self.log_signal.emit(f"    OK: {sys_info['name']} ({len(components)} components)")
+                    success_count += 1
+
+                    row = {
+                        "name": sys_info.get("name", "N/A"),
+                        "model": sys_info.get("model", "N/A"),
+                        "version": sys_info.get("version", "N/A"),
+                        "fw": sys_info.get("fw", ""),
+                        "serial": sys_info.get("serial", "N/A"),
+                        "components": str(len(components)),
+                        "log_path": archive_path,
+                    }
+                    self.system_signal.emit(row)
+
+                except Exception as e:
+                    error_count += 1
+                    self.log_signal.emit(f"    SKIP: {e}")
+                    self.system_signal.emit({
+                        "name": fname,
+                        "model": "ERROR",
+                        "version": "",
+                        "fw": "",
+                        "serial": "",
+                        "components": "0",
+                        "log_path": archive_path,
+                        "_error": True,
+                    })
+
+            if self._is_stopped:
+                self.finished_signal.emit(True, "Stopped by user", "")
+                return
+
+            if not systems_data:
+                self.finished_signal.emit(False, f"No logs were parsed successfully ({error_count} errors).", "")
+                return
+
+            self.log_signal.emit("Generating combined Excel...")
+            exporter = ExcelExporter()
+
+            result_path = exporter.export_batch(
+                systems_data=systems_data,
+                output_dir=self.folder_path,
+                folder_name="",
+                include_synthetic=False,
+                customer=self.customer,
+                project=self.project,
+            )
+
+            self.system_signal.emit({"_update_excel_path_all": result_path})
+
+            summary = f"Parsed: {success_count}/{total}"
+            if error_count:
+                summary += f", errors: {error_count}"
+
+            self.log_signal.emit(summary)
+            self.log_signal.emit(f"Excel created: {result_path}")
+
+            self.finished_signal.emit(True, summary, result_path)
+        except Exception as e:
+            self.log_signal.emit(f"Critical error: {e}")
+            self.finished_signal.emit(False, str(e), "")
+
+
+# ==============================================================================
 # ZIP RECHECK
 # ==============================================================================
 
@@ -345,7 +571,7 @@ class ZIPRecheckWorker(QThread):
 
     log_signal = pyqtSignal(str)
     progress_signal = pyqtSignal(str, int)
-    finished_signal = pyqtSignal(bool, str, str)  # success, message, output_path
+    finished_signal = pyqtSignal(bool, str, str)
 
     def __init__(self, file_path, checker):
         super().__init__()

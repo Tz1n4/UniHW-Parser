@@ -119,6 +119,7 @@ def run_checks(test_file=None):
             "Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Storage_V3.py": "Huawei_ZIP_Parser_Storage_V3",
             "Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Storage_V5.py": "Huawei_ZIP_Parser_Storage_V5",
             "Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Storage_V6.py": "Huawei_ZIP_Parser_Storage_V6",
+            "Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Srv_xFusion_V5.py": "Huawei_ZIP_Parser_Srv_xFusion_V5",
         },
         "Vendors/Huawei/Details": {
             "Vendors/Huawei/Huawei_Details_Parsers/Huawei_Details_Parser_BBU.py": "Huawei_Details_Parser_BBU",
@@ -133,6 +134,7 @@ def run_checks(test_file=None):
             "Vendors/Huawei/Huawei_Details_Parsers/Huawei_Details_Parser_SFP.py": "Huawei_Details_Parser_SFP",
         },
         "Utils": {
+            "Utils/Utils_Archive.py": "Utils_Archive",
             "Utils/Utils_Constants.py": "Utils_Constants",
             "Utils/Utils_Locale.py": "Utils_Locale",
             "Utils/Utils_Logger.py": "Utils_Logger",

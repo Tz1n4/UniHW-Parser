@@ -78,7 +78,7 @@ class ExcelExporter:
 
     def export_batch(self, systems_data, output_dir, folder_name="",
                      include_synthetic=True, customer="", project=""):
-        """N логов → 1 файл (N СХД внутри)."""
+        """N логов → 1 файл (N СХД/серверов внутри)."""
         timestamp = datetime.now().strftime(TIMESTAMP_FORMAT)
 
         base_name = f"ЗИП_{timestamp}.xlsx"
@@ -118,7 +118,7 @@ class ExcelExporter:
 
     def _fill_system(self, ws, start_row, sys_index, sys_info, components,
                      include_synthetic=True, customer="", project=""):
-        """Заполняет одну СХД. Возвращает следующую свободную строку."""
+        """Заполняет одну систему (СХД или сервер). Возвращает следующую свободную строку."""
         row = start_row
 
         if row != 2:
@@ -138,7 +138,7 @@ class ExcelExporter:
             )
             row += 1
 
-        if include_synthetic:
+        if include_synthetic and sys_info.get("version") != "Srv_V5":
             self._copy_style(ws, src_row=row - 1, dst_row=row)
             self._write_synthetic_row(
                 ws=ws, row=row, sys_index=sys_index,
@@ -199,16 +199,20 @@ class ExcelExporter:
 
     def _write_root_row(self, ws, row, sys_index, sys_info, components,
                         customer="", project=""):
-        """Корневая строка СХД (A = i, L = Storage)."""
+        """Корневая строка системы."""
         self._write_common(ws, row, sys_index, sys_info, customer, project)
 
         serial = sys_info.get("serial", "")
         self._set(ws, row, COL_SN, serial)
         self._set(ws, row, COL_PART_HW, extract_part_number_from_serial(serial))
 
-        cte0_desc = self._find_cte0_description(components)
-        self._set(ws, row, COL_ZIP_NAME, cte0_desc)
-        self._set(ws, row, COL_ZIP_TYPE, ENCLOSURE_CTE_CATEGORY)
+        if sys_info.get("version") == "Srv_V5":
+            self._set(ws, row, COL_ZIP_NAME, sys_info.get("name", ""))
+            self._set(ws, row, COL_ZIP_TYPE, "Server")
+        else:
+            cte0_desc = self._find_cte0_description(components)
+            self._set(ws, row, COL_ZIP_NAME, cte0_desc)
+            self._set(ws, row, COL_ZIP_TYPE, ENCLOSURE_CTE_CATEGORY)
 
     def _write_child_row(self, ws, row, sys_index, child_index, sys_info, child,
                          customer="", project=""):

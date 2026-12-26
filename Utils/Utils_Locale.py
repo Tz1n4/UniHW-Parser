@@ -96,7 +96,19 @@ STRINGS = {
         "mode_wip": "WIP",
         "msg_wip_title": "Work in Progress",
         "msg_wip_text": "This mode is not implemented yet.\nPlease select 'One file' or 'Folder with files'.",
-
+        
+        "combo_mode_server_archive": "Archive (Server)",
+        "combo_mode_server_pair": "Config files: fruinfo + server_config (Server)",
+        "combo_mode_server_archive_folder": "Folder with archives (Server)",
+        "placeholder_server_archive": "Select Datacollect_*.zip...",
+        "placeholder_server_pair": "Select fruinfo.txt and server_config.txt...",
+        "placeholder_server_archive_folder": "Select folder with Datacollect_*.zip...",
+        "btn_browse_server_pair": "Select 2 files",
+        "dlg_select_fru": "Select fruinfo.txt",
+        "dlg_select_server_config": "Select server_config.txt",
+        "err_pair_files": "Please select two files: fruinfo.txt and server_config.txt.",
+        "err_archive_empty": "No Datacollect_*.zip found in the selected folder.",        
+        
         # --- Вкладки ---
         "tab_console":          "📋 Console",
         "tab_systems":          "📊 Systems",
@@ -448,6 +460,18 @@ STRINGS = {
         "mode_wip": "В разработке",
         "msg_wip_title": "В разработке",
         "msg_wip_text": "Данный режим еще не реализован.\nПожалуйста, выберите 'Один файл' или 'Папка с файлами'.",
+        
+        "combo_mode_server_archive": "Архив с логами (Сервер)",
+        "combo_mode_server_pair": "Конфиг файлы (server_config и fruinfo — Сервер)",
+        "combo_mode_server_archive_folder": "Папка с архивами (Сервер)",
+        "placeholder_server_archive": "Выберите Datacollect_*.zip...",
+        "placeholder_server_pair": "Выберите fruinfo.txt и server_config.txt...",
+        "placeholder_server_archive_folder": "Выберите папку с Datacollect_*.zip...",
+        "btn_browse_server_pair": "Выбрать 2 файла",
+        "dlg_select_fru": "Выберите fruinfo.txt",
+        "dlg_select_server_config": "Выберите server_config.txt",
+        "err_pair_files": "Выберите два файла: fruinfo.txt и server_config.txt.",
+        "err_archive_empty": "В выбранной папке не найдено Datacollect_*.zip.",        
 
         # --- Вкладки ---
         "tab_console":          "📋 Консоль",

@@ -3,6 +3,28 @@
   ИСТОРИЯ ИЗМЕНЕНИЙ
 ================================================================
 
+v1.3.4  (2026-12-26)
+----------------------------------------------------------------
+
+СЕРВЕРЫ HUAWEI (xFusion 2288H V5)
+  - Новый парсер: Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Srv_xFusion_V5.py
+    (класс xFusionV5Parser, ключ PARSERS["Srv_V5"]).
+  - Разбор fruinfo.txt (Extend label → Description, Serial, Model, FRU File ID)
+    и server_config.txt (CPU, Memory, PCIe/Riser/HDD Backplane, Fan, PSU,
+    RAID Controller, Physical Disks, Motherboard).
+  - Добавлен Utils/Utils_Archive.py: рекурсивный поиск fruinfo.txt и
+    server_config.txt внутри вложенных архивов (Datacollect_*.zip → *.tar.gz),
+    декодирование UTF-8 / UTF-16, поиск Datacollect*.zip в папке.
+  - Core_Dispatcher: ветки parse_archive / parse_server_files / parse_server_texts.
+  - Core_System_Info: детект сервера Huawei и парсинг шапки из fruinfo.txt.
+  - Core_Export_Excel_ZIP: для сервера корневая строка — Extend label Description,
+    тип «Server», без синтетических строк Memory / System Disk Drive.
+  - Новые типы/категории в Utils_Constants: CPU, Motherboard, Riser, HDD Backplane.
+  - GUI: новые режимы — «Архив с логами (Сервер)», «Конфиг файлы (server_config и
+    fruinfo — Сервер)», «Папка с архивами (Сервер)»; QuickScan и воркеры для
+    архива/пары txt/папки архивов.
+  - Self-test: проверки Utils_Archive.py и Huawei_ZIP_Parser_Srv_xFusion_V5.py.
+
 v1.3.1  (2026-12-26)
 ----------------------------------------------------------------
 
