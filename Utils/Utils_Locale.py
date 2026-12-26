@@ -2,24 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Utils_Locale.py — локализация UI (EN / RU).
-
-ВАЖНО:
-- Здесь только UI-строки (кнопки, меню, заголовки, диалоги).
-- Строки-ДАННЫЕ отчёта (TEXT_MEMORY, TEXT_SYSTEM_DISK, TEXT_NO_DESCRIPTION,
-  TEXT_SFP_NO_BOM_TEMPLATE, категории TYPE_TO_CATEGORY) остаются в
-  Utils_Constants.py и НЕ переводятся — они уходят в Excel.
-
-Использование:
-    from Utils.Utils_Locale import tr, trf, set_language, get_language
-
-    btn = QPushButton(tr("btn_run"))
-    label = trf("queue_label", current=1, total=10, filename="log.txt")
 """
-
-
-# ==============================================================================
-# ТЕКУЩИЙ ЯЗЫК
-# ==============================================================================
 
 AVAILABLE_LANGUAGES = {
     "en": "English",
@@ -32,19 +15,13 @@ _current_lang = DEFAULT_LANGUAGE
 
 
 def set_language(lang: str) -> None:
-    """Устанавливает текущий язык. Неизвестный код → DEFAULT_LANGUAGE."""
     global _current_lang
     _current_lang = lang if lang in AVAILABLE_LANGUAGES else DEFAULT_LANGUAGE
 
 
 def get_language() -> str:
-    """Возвращает текущий код языка ('en' / 'ru')."""
     return _current_lang
 
-
-# ==============================================================================
-# СЛОВАРИ
-# ==============================================================================
 
 STRINGS = {
 
@@ -85,30 +62,15 @@ STRINGS = {
         "label_log_folder":     "Log Folder:",
         "placeholder_file":     "Select log file (.txt)...",
         "placeholder_folder":   "Select folder with .txt logs...",
+        "placeholder_server_archive": "Select Datacollect_*.zip...",
+        "placeholder_server_archive_folder": "Select folder with Datacollect_*.zip...",
 
         # --- Выпадающий список режимов ---
         "combo_mode_single": "One file (Storage config file)",
         "combo_mode_batch": "Folder with files (Storage config file)",
-        "combo_mode_archive": "(WIP) Archive (Storage logs)",
-        "combo_mode_archive_folder": "(WIP) Folder with archives (Storage logs)",
-        "combo_mode_auto": "(WIP) Automatic",
-        "mode_current": "Current mode: {mode}",
-        "mode_wip": "WIP",
-        "msg_wip_title": "Work in Progress",
-        "msg_wip_text": "This mode is not implemented yet.\nPlease select 'One file' or 'Folder with files'.",
-        
         "combo_mode_server_archive": "Archive (Server)",
-        "combo_mode_server_pair": "Config files: fruinfo + server_config (Server)",
         "combo_mode_server_archive_folder": "Folder with archives (Server)",
-        "placeholder_server_archive": "Select Datacollect_*.zip...",
-        "placeholder_server_pair": "Select fruinfo.txt and server_config.txt...",
-        "placeholder_server_archive_folder": "Select folder with Datacollect_*.zip...",
-        "btn_browse_server_pair": "Select 2 files",
-        "dlg_select_fru": "Select fruinfo.txt",
-        "dlg_select_server_config": "Select server_config.txt",
-        "err_pair_files": "Please select two files: fruinfo.txt and server_config.txt.",
-        "err_archive_empty": "No Datacollect_*.zip found in the selected folder.",        
-        
+
         # --- Вкладки ---
         "tab_console":          "📋 Console",
         "tab_systems":          "📊 Systems",
@@ -122,6 +84,7 @@ STRINGS = {
         "col_vendor":           "Vendor",
 
         # --- Меню ---
+        "menu_open":            "Open...",        
         "menu_file":            "&File",
         "menu_tools":           "&Tools",
         "menu_options":         "&Options",
@@ -133,13 +96,18 @@ STRINGS = {
         "menu_selftest":        "Self-test...",
         "menu_settings":        "Settings...",
         "menu_detailed_analysis": "Detailed Equipment Analysis\tCtrl+D",
-        "menu_zip_recheck":     "ZIP Recheck by CRM2...",
-        "menu_quickstart":      "Quick Start",
-        "menu_readme":          "Open README",
-        "menu_changelog":       "Open Changelog",
+        "menu_crm2":            "CRM2 Interaction...",
+        "menu_reference":       "Reference Information\tF1",
         "menu_useful_links":    "Useful Links",
         "menu_check_updates":   "Check for Updates...",
         "menu_about":           "About",
+
+        # --- Reference dialog ---
+        "ref_title":            "Reference Information",
+        "ref_tab_readme":       "README",
+        "ref_tab_userguide":    "User Guide",
+        "ref_tab_changelog":    "Changelog",
+        "ref_file_missing":     "File not found:",
 
         # --- Валидация ---
         "warn_select_file":     "Please select a log file!",
@@ -185,14 +153,11 @@ STRINGS = {
         "err_folder_gone":      "Folder no longer exists!",
         "err_no_result":        "No result available yet!",
         "err_open_folder":      "Failed to open folder:\n{e}",
-        "err_open_readme":      "Failed to open README: {e}",
-        "err_open_changelog":   "Failed to open CHANGELOG: {e}",
-        "err_readme_missing":   "README.txt not found next to the script:\n{path}",
-        "err_changelog_missing":"CHANGELOG.txt not found next to the script:\n{path}",
         "err_url":              "Failed to open URL:\n{e}",
         "err_critical":         "Error occurred",
         "err_selftest":         "Self-test error",
         "err_drop_unsupported": "Only .txt files or folders are supported.",
+        "err_archive_empty":    "No Datacollect_*.zip found in the selected folder.",
 
         # --- Окно Settings ---
         "settings_title":       "Settings",
@@ -209,7 +174,7 @@ STRINGS = {
         "settings_always_ask_export":     "Always ask for export location",
         "settings_auto_open":             "Auto-open Excel after creation (ZIP form)",
         "settings_auto_open_details":     "Auto-open Excel after creation (Detailed analysis)",
-        "settings_include_synthetic":     "Include synthetic rows Memory / System Disk Drive (Only Huawei Storage)",
+        "settings_include_synthetic":     "Include synthetic rows Memory / System Disk Drive (Huawei Storage)",
         "settings_clear_console":         "Clear console on new run",
         "settings_clear_table":           "Clear Systems table on new run",
         "settings_verbose":               "Show verbose log in console",
@@ -227,6 +192,13 @@ STRINGS = {
         "settings_select_export_folder":  "Select Default Export Folder",
         "settings_restart_title":         "Language changed",
         "settings_restart_text":          "The interface language will change after restarting the application.\n\nRestart now?",
+        "settings_group_storage": "Huawei OceanStor",        
+        
+        "settings_clear_pycache":       "Clear Python cache (__pycache__)",
+        "settings_clear_pycache_title": "Clear Python cache",
+        "settings_clear_pycache_text":  "Delete all __pycache__ folders in the project?",
+        "settings_clear_pycache_done":  "Removed __pycache__ folders: {n}",  
+        
 
         # --- Окно Customer / Project ---
         "cust_dialog_title":    "Customer & Project",
@@ -255,42 +227,43 @@ STRINGS = {
         "crm_test_ok":                "OK. Token received ({token_len} chars), statuses: {status_count}.",
         "crm_test_ready":             "Ready='{name}'",
 
-        # --- Окно «Детальный анализ оборудования» ---
+        # --- CRM2 dialog ---
+        "crm2_title":                 "CRM2 Interaction",
+        "crm2_tab_recheck":           "ZIP Recheck",
+
+        # --- Detailed Analysis (UI) ---
         "detailed_analysis_title":       "Detailed Equipment Analysis",
-        "detailed_analysis_placeholder": "This section is under development. The analysis logic will be added here.",
+        "da_window_title":               "Detailed Equipment Analysis",
+        "da_select_title":               "Select components",
+        "da_select_label":               "Check the components to analyze:",
+        "da_select_all":                 "Select all",
+        "da_deselect_all":               "Deselect all",
+        "da_apply":                      "Apply",
+        "da_selected_object":            "Selected object:",
+        "da_params_group":               "Analysis parameters",
+        "da_select_components":          "Select components...",
+        "da_run_analysis":               "Run analysis",
+        "da_export_excel":               "📤 Export to Excel",
+        "da_open_result":                "📁 Open result",
+        "da_nothing_selected":           "<b>No components selected</b>",
+        "da_selected_summary":           "<b>Selected ({count}):</b> {list}",
+        "da_and_more":                   " and {n} more...",
+        "da_no_files":                   "No files to analyze.",
+        "da_tab_create_error":           "Failed to create tab {name}: {e}",
+        "da_no_logic":                   "Analysis logic for the selected components is not implemented yet.",
+        "da_export":                     "Export",
+        "da_no_export_data":             "No data to export. Run the analysis first.",
+        "da_result_not_ready":           "Result is not ready yet.",
+        "da_file_not_found":             "File not found:\n{path}",
+        "da_open_folder_failed":         "Failed to open folder:\n{path}",
+        "da_export_done_title":          "Export completed",
+        "da_export_done_text":           "File saved successfully:\n{path}",
+        "da_export_error":               "Export error",
+        "da_export_save_failed":         "Failed to save file:\n{e}",
+        "da_error":                      "Error",
         "analysis_no_source":            "No file or folder selected",
         "analysis_folder":               "folder",
         "analysis_file":                 "file",
-
-        # --- Detailed Analysis (UI) ---
-        "da_window_title":             "Detailed Equipment Analysis",
-        "da_select_title":             "Select components",
-        "da_select_label":             "Check the components to analyze:",
-        "da_select_all":               "Select all",
-        "da_deselect_all":             "Deselect all",
-        "da_apply":                    "Apply",
-        "da_selected_object":          "Selected object:",
-        "da_params_group":             "Analysis parameters",
-        "da_select_components":        "Select components...",
-        "da_run_analysis":             "Run analysis",
-        "da_export_excel":             "📤 Export to Excel",
-        "da_open_result":              "📁 Open result",
-        "da_nothing_selected":         "<b>No components selected</b>",
-        "da_selected_summary":         "<b>Selected ({count}):</b> {list}",
-        "da_and_more":                 " and {n} more...",
-        "da_no_files":                 "No files to analyze.",
-        "da_tab_create_error":         "Failed to create tab {name}: {e}",
-        "da_no_logic":                 "Analysis logic for the selected components is not implemented yet.",
-        "da_export":                   "Export",
-        "da_no_export_data":           "No data to export. Run the analysis first.",
-        "da_result_not_ready":         "Result is not ready yet.",
-        "da_file_not_found":           "File not found:\n{path}",
-        "da_open_folder_failed":       "Failed to open folder:\n{path}",
-        "da_export_done_title":        "Export completed",
-        "da_export_done_text":         "File saved successfully:\n{path}",
-        "da_export_error":             "Export error",
-        "da_export_save_failed":       "Failed to save file:\n{e}",
-        "da_error":                    "Error",
 
         # --- ZIP Recheck by CRM2 ---
         "zip_recheck_title":             "ZIP Recheck by CRM2",
@@ -343,7 +316,7 @@ STRINGS = {
         "about_text": (
             "<h3>{name}</h3>"
             "<p><b>Version:</b> {version}</p>"
-            "<p>Parser for Huawei Storage logs (V6, V5, V3).<br>"
+            "<p>Parser for Huawei Storage logs (V6, V5, V3) and xFusion servers.<br>"
             "Generates Excel reports in ZIP (spare parts) form.</p>"
             "<hr>"
             "<p><b>Developed by:</b> Daniil Barinshtein<br>"
@@ -351,19 +324,6 @@ STRINGS = {
             "<hr>"
             "<p>© 2026</p>"
         ),
-
-        # --- Quick Start ---
-        "qs_title":             "Quick Start",
-        "qs_header":            "{name} — Quick Start",
-        "qs_step1":             "<b>1. Choose mode</b>",
-        "qs_single_desc":       "<b>Single File</b> — parse one .txt log",
-        "qs_batch_desc":        "<b>Folder (Batch)</b> — parse all .txt logs in a folder, combine into one Excel report",
-        "qs_step2":             "<b>2. Select path</b> — click Browse or drag &amp; drop a file/folder.",
-        "qs_step3":             "<b>3. Click Run Parser</b> — the Excel report (ЗИП form) is created next to the log (or in the folder in batch mode).",
-        "qs_step4":             "<b>4. Open Result Folder</b> — jump to the report location.",
-        "qs_supported":         "<b>Supported systems:</b>",
-        "qs_troubleshooting":   "<b>Troubleshooting:</b> if a component shows <i>\"Описание отсутствует, требуется проверка в Spare Query\"</i>, the Elabel section for that component is empty in the log — check Spare Query manually.",
-        "qs_footer":            "Press <b>F5</b> for Self-test, <b>F1</b> to reopen this window.",
 
         # --- CLI ---
         "cli_usage_title":      "Usage:",
@@ -449,29 +409,14 @@ STRINGS = {
         "label_log_folder":     "Папка с логами:",
         "placeholder_file":     "Выберите лог-файл (.txt)...",
         "placeholder_folder":   "Выберите папку с .txt логами...",
+        "placeholder_server_archive": "Выберите Datacollect_*.zip...",
+        "placeholder_server_archive_folder": "Выберите папку с Datacollect_*.zip...",
 
         # --- Выпадающий список режимов ---
         "combo_mode_single": "Один файл (конфиг-файл СХД)",
         "combo_mode_batch": "Папка с файлами (конфиг-файл СХД)",
-        "combo_mode_archive": "(WIP) Архив (пакет логов СХД)",
-        "combo_mode_archive_folder": "(WIP) Папка с архивами (пакет логов СХД)",
-        "combo_mode_auto": "(WIP) Автоматический выбор",
-        "mode_current": "Текущий режим: {mode}",
-        "mode_wip": "В разработке",
-        "msg_wip_title": "В разработке",
-        "msg_wip_text": "Данный режим еще не реализован.\nПожалуйста, выберите 'Один файл' или 'Папка с файлами'.",
-        
         "combo_mode_server_archive": "Архив с логами (Сервер)",
-        "combo_mode_server_pair": "Конфиг файлы (server_config и fruinfo — Сервер)",
         "combo_mode_server_archive_folder": "Папка с архивами (Сервер)",
-        "placeholder_server_archive": "Выберите Datacollect_*.zip...",
-        "placeholder_server_pair": "Выберите fruinfo.txt и server_config.txt...",
-        "placeholder_server_archive_folder": "Выберите папку с Datacollect_*.zip...",
-        "btn_browse_server_pair": "Выбрать 2 файла",
-        "dlg_select_fru": "Выберите fruinfo.txt",
-        "dlg_select_server_config": "Выберите server_config.txt",
-        "err_pair_files": "Выберите два файла: fruinfo.txt и server_config.txt.",
-        "err_archive_empty": "В выбранной папке не найдено Datacollect_*.zip.",        
 
         # --- Вкладки ---
         "tab_console":          "📋 Консоль",
@@ -486,6 +431,7 @@ STRINGS = {
         "col_vendor":           "Вендор",
 
         # --- Меню ---
+        "menu_open":            "Открыть...",      
         "menu_file":            "&Файл",
         "menu_tools":           "&Инструменты",
         "menu_options":         "&Опции",
@@ -497,13 +443,18 @@ STRINGS = {
         "menu_selftest":        "Self-test...",
         "menu_settings":        "Настройки...",
         "menu_detailed_analysis": "Детальный анализ оборудования\tCtrl+D",
-        "menu_zip_recheck":     "Перерасчёт ЗИП по CRM2...",
-        "menu_quickstart":      "Быстрый старт",
-        "menu_readme":          "Открыть README",
-        "menu_changelog":       "Открыть CHANGELOG",
+        "menu_crm2":            "Взаимодействие с CRM2...",
+        "menu_reference":       "Справочная информация\tF1",
         "menu_useful_links":    "Полезные ссылки",
         "menu_check_updates":   "Проверить обновления...",
         "menu_about":           "О программе",
+
+        # --- Reference dialog ---
+        "ref_title":            "Справочная информация",
+        "ref_tab_readme":       "README",
+        "ref_tab_userguide":    "Руководство пользователя",
+        "ref_tab_changelog":    "История изменений",
+        "ref_file_missing":     "Файл не найден:",
 
         # --- Валидация ---
         "warn_select_file":     "Выберите лог-файл!",
@@ -549,14 +500,11 @@ STRINGS = {
         "err_folder_gone":      "Папка больше не существует!",
         "err_no_result":        "Результат ещё не готов!",
         "err_open_folder":      "Не удалось открыть папку:\n{e}",
-        "err_open_readme":      "Не удалось открыть README: {e}",
-        "err_open_changelog":   "Не удалось открыть CHANGELOG: {e}",
-        "err_readme_missing":   "README.txt не найден рядом со скриптом:\n{path}",
-        "err_changelog_missing":"CHANGELOG.txt не найден рядом со скриптом:\n{path}",
         "err_url":              "Не удалось открыть URL:\n{e}",
         "err_critical":         "Произошла ошибка",
         "err_selftest":         "Ошибка Self-test",
         "err_drop_unsupported": "Поддерживаются только .txt файлы и папки.",
+        "err_archive_empty":    "В выбранной папке не найдено Datacollect_*.zip.",
 
         # --- Окно Settings ---
         "settings_title":       "Настройки",
@@ -573,7 +521,7 @@ STRINGS = {
         "settings_always_ask_export":     "Всегда спрашивать место экспорта",
         "settings_auto_open":             "Автоматически открывать Excel после создания (Форма ЗИП)",
         "settings_auto_open_details":     "Автоматически открывать Excel после создания (Детальный анализ)",
-        "settings_include_synthetic":     "Добавлять синтетические строки Memory / System Disk Drive (только Huawei Storage)",
+        "settings_include_synthetic":     "Добавлять синтетические строки Memory / System Disk Drive (Huawei Storage)",
         "settings_clear_console":         "Очищать консоль при новом запуске",
         "settings_clear_table":           "Очищать таблицу Systems при новом запуске",
         "settings_verbose":               "Показывать подробный лог процесса в консоли",
@@ -591,6 +539,13 @@ STRINGS = {
         "settings_select_export_folder":  "Выберите папку для экспорта",
         "settings_restart_title":         "Язык изменён",
         "settings_restart_text":          "Язык интерфейса изменится после перезапуска приложения.\n\nПерезапустить сейчас?",
+        "settings_ask_customer": "Запрашивать Заказчика / Проект перед запуском",
+        "settings_group_storage": "Huawei OceanStor",        
+        
+        "settings_clear_pycache":       "Удалить кэш Python (__pycache__)",
+        "settings_clear_pycache_title": "Очистка кэша Python",
+        "settings_clear_pycache_text":  "Удалить все папки __pycache__ в проекте?",
+        "settings_clear_pycache_done":  "Удалено папок __pycache__: {n}",        
 
         # --- Окно Customer / Project ---
         "cust_dialog_title":    "Заказчик и Проект",
@@ -601,7 +556,6 @@ STRINGS = {
         "cust_ph_customer":     "например, ПАО Ростелеком",
         "cust_ph_project":      "например, ЦОД-МСК-2026",
         "cust_continue":        "Продолжить",
-        "settings_ask_customer": "Запрашивать Заказчика / Проект перед запуском",
 
         # --- CRM2 API ---
         "err_crm_no_connection":      "Соединение с CRM2 отсутствует. Сверка со складами не будет произведена.",
@@ -619,42 +573,43 @@ STRINGS = {
         "crm_test_ok":                "OK. Токен получен ({token_len} симв.), статусов: {status_count}.",
         "crm_test_ready":             "Ready='{name}'",
 
-        # --- Окно «Детальный анализ оборудования» ---
+        # --- CRM2 dialog ---
+        "crm2_title":                 "Взаимодействие с CRM2",
+        "crm2_tab_recheck":           "Перерасчёт ЗИП",
+
+        # --- Detailed Analysis (UI) ---
         "detailed_analysis_title":       "Детальный анализ оборудования",
-        "detailed_analysis_placeholder": "Раздел в разработке. Здесь будет отображаться детальная информация по оборудованию.",
+        "da_window_title":               "Детальный анализ оборудования",
+        "da_select_title":               "Выбор компонентов",
+        "da_select_label":               "Отметьте компоненты, которые нужно анализировать:",
+        "da_select_all":                 "Выбрать все",
+        "da_deselect_all":               "Снять все",
+        "da_apply":                      "Применить",
+        "da_selected_object":            "Выбранный объект:",
+        "da_params_group":               "Параметры анализа",
+        "da_select_components":          "Выбрать компоненты...",
+        "da_run_analysis":               "Запустить анализ",
+        "da_export_excel":               "📤 Экспорт в Excel",
+        "da_open_result":                "📁 Открыть результат",
+        "da_nothing_selected":           "<b>Компоненты не выбраны</b>",
+        "da_selected_summary":           "<b>Выбрано ({count}):</b> {list}",
+        "da_and_more":                   " и еще {n}...",
+        "da_no_files":                   "Нет файлов для анализа.",
+        "da_tab_create_error":           "Не удалось создать вкладку {name}: {e}",
+        "da_no_logic":                   "Логика анализа для выбранных компонентов пока не написана.",
+        "da_export":                     "Экспорт",
+        "da_no_export_data":             "Нет данных для экспорта. Сначала запустите анализ.",
+        "da_result_not_ready":           "Результат ещё не готов.",
+        "da_file_not_found":             "Файл не найден:\n{path}",
+        "da_open_folder_failed":         "Не удалось открыть папку:\n{path}",
+        "da_export_done_title":          "Экспорт завершён",
+        "da_export_done_text":           "Файл успешно сохранён:\n{path}",
+        "da_export_error":               "Ошибка экспорта",
+        "da_export_save_failed":         "Не удалось сохранить файл:\n{e}",
+        "da_error":                      "Ошибка",
         "analysis_no_source":            "Файл или папка не выбраны",
         "analysis_folder":               "папка",
         "analysis_file":                 "файл",
-
-        # --- Detailed Analysis (UI) ---
-        "da_window_title":             "Детальный анализ оборудования",
-        "da_select_title":             "Выбор компонентов",
-        "da_select_label":             "Отметьте компоненты, которые нужно анализировать:",
-        "da_select_all":               "Выбрать все",
-        "da_deselect_all":             "Снять все",
-        "da_apply":                    "Применить",
-        "da_selected_object":          "Выбранный объект:",
-        "da_params_group":             "Параметры анализа",
-        "da_select_components":        "Выбрать компоненты...",
-        "da_run_analysis":             "Запустить анализ",
-        "da_export_excel":             "📤 Экспорт в Excel",
-        "da_open_result":              "📁 Открыть результат",
-        "da_nothing_selected":         "<b>Компоненты не выбраны</b>",
-        "da_selected_summary":         "<b>Выбрано ({count}):</b> {list}",
-        "da_and_more":                 " и еще {n}...",
-        "da_no_files":                 "Нет файлов для анализа.",
-        "da_tab_create_error":         "Не удалось создать вкладку {name}: {e}",
-        "da_no_logic":                 "Логика анализа для выбранных компонентов пока не написана.",
-        "da_export":                   "Экспорт",
-        "da_no_export_data":           "Нет данных для экспорта. Сначала запустите анализ.",
-        "da_result_not_ready":         "Результат ещё не готов.",
-        "da_file_not_found":           "Файл не найден:\n{path}",
-        "da_open_folder_failed":       "Не удалось открыть папку:\n{path}",
-        "da_export_done_title":        "Экспорт завершён",
-        "da_export_done_text":         "Файл успешно сохранён:\n{path}",
-        "da_export_error":             "Ошибка экспорта",
-        "da_export_save_failed":       "Не удалось сохранить файл:\n{e}",
-        "da_error":                    "Ошибка",
 
         # --- ZIP Recheck by CRM2 ---
         "zip_recheck_title":             "Перерасчёт ЗИП по CRM2",
@@ -707,7 +662,7 @@ STRINGS = {
         "about_text": (
             "<h3>{name}</h3>"
             "<p><b>Версия:</b> {version}</p>"
-            "<p>Парсер логов Huawei Storage (V6, V5, V3).<br>"
+            "<p>Парсер логов Huawei Storage (V6, V5, V3) и серверов xFusion.<br>"
             "Формирует Excel-отчёты по форме ЗИП.</p>"
             "<hr>"
             "<p><b>Разработчик:</b> Баринштейн Даниил<br>"
@@ -715,19 +670,6 @@ STRINGS = {
             "<hr>"
             "<p>© 2026</p>"
         ),
-
-        # --- Quick Start ---
-        "qs_title":             "Быстрый старт",
-        "qs_header":            "{name} — Быстрый старт",
-        "qs_step1":             "<b>1. Выберите режим</b>",
-        "qs_single_desc":       "<b>Один файл</b> — обработать один .txt лог",
-        "qs_batch_desc":        "<b>Папка (пакетно)</b> — обработать все .txt логи в папке и объединить в один Excel-отчёт",
-        "qs_step2":             "<b>2. Выберите путь</b> — нажмите Обзор или перетащите файл/папку.",
-        "qs_step3":             "<b>3. Нажмите Запустить</b> — Excel-отчёт (форма ЗИП) будет создан рядом с логом (или в папке в пакетном режиме).",
-        "qs_step4":             "<b>4. Открыть папку с результатом</b> — переход к месту сохранения отчёта.",
-        "qs_supported":         "<b>Поддерживаемые системы:</b>",
-        "qs_troubleshooting":   "<b>Решение проблем:</b> если у компонента указано <i>\"Описание отсутствует, требуется проверка в Spare Query\"</i>, значит блок Elabel для этого компонента в логе пуст — проверьте вручную в Spare Query.",
-        "qs_footer":            "Нажмите <b>F5</b> для Self-test, <b>F1</b> чтобы открыть это окно снова.",
 
         # --- CLI ---
         "cli_usage_title":      "Использование:",
@@ -783,12 +725,10 @@ STRINGS = {
 # ==============================================================================
 
 def tr(key: str) -> str:
-    """Возвращает строку по ключу для текущего языка. Если ключа нет — сам ключ."""
     return STRINGS.get(_current_lang, {}).get(key, key)
 
 
 def trf(key: str, **kwargs) -> str:
-    """Возвращает отформатированную строку по ключу. При ошибке форматирования — исходная."""
     template = tr(key)
     try:
         return template.format(**kwargs)

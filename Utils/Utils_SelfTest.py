@@ -98,7 +98,8 @@ def run_checks(test_file=None):
         "GUI_Dialogs": {
             "GUI/GUI_Dialogs/GUI_Dialog_Detailed_Analysis.py": "GUI_Dialog_Detailed_Analysis",
             "GUI/GUI_Dialogs/GUI_Dialog_Customer.py": "GUI_Dialog_Customer",
-            "GUI/GUI_Dialogs/GUI_Dialog_ZIP_Recheck.py": "GUI_Dialog_ZIP_Recheck",
+            "GUI/GUI_Dialogs/GUI_Dialog_CRM2.py": "GUI_Dialog_CRM2",
+            "GUI/GUI_Dialogs/GUI_Dialog_Reference.py": "GUI_Dialog_Reference",
         },
         "GUI_Details_Tabs": {
             "GUI/GUI_Vendors_Details_Tabs/GUI_Vendors_Details_Base_Tab.py": "GUI_Vendors_Details_Base_Tab",

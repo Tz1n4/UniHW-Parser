@@ -9,7 +9,7 @@ import sys
 import subprocess
 
 from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout,
+    QDialog, QVBoxLayout, QHBoxLayout, QGroupBox,
     QRadioButton, QCheckBox, QLineEdit,
     QPushButton, QLabel, QButtonGroup, QFileDialog,
     QMessageBox, QComboBox, QFormLayout, QApplication,
@@ -190,14 +190,26 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.setSpacing(10)
 
+        excel_group = QGroupBox("Excel")
+        excel_layout = QVBoxLayout(excel_group)
+        excel_layout.setSpacing(6)
+
         self.cb_auto_open = QCheckBox(tr("settings_auto_open"))
-        layout.addWidget(self.cb_auto_open)
+        excel_layout.addWidget(self.cb_auto_open)
 
         self.cb_auto_open_details = QCheckBox(tr("settings_auto_open_details"))
-        layout.addWidget(self.cb_auto_open_details)
+        excel_layout.addWidget(self.cb_auto_open_details)
+
+        layout.addWidget(excel_group)
+
+        hw_group = QGroupBox(tr("settings_group_storage"))
+        hw_layout = QVBoxLayout(hw_group)
+        hw_layout.setSpacing(6)
 
         self.cb_synthetic = QCheckBox(tr("settings_include_synthetic"))
-        layout.addWidget(self.cb_synthetic)
+        hw_layout.addWidget(self.cb_synthetic)
+
+        layout.addWidget(hw_group)
 
         self.cb_ask_customer = QCheckBox(tr("settings_ask_customer"))
         layout.addWidget(self.cb_ask_customer)
@@ -249,6 +261,18 @@ class SettingsDialog(QDialog):
 
         log_btns_row.addStretch(1)
         layout.addLayout(log_btns_row)
+
+        layout.addSpacing(8)
+
+        pycache_row = QHBoxLayout()
+
+        self.clear_pycache_btn = QPushButton(tr("settings_clear_pycache"))
+        self.clear_pycache_btn.setStyleSheet(self._btn_style_dark())
+        self.clear_pycache_btn.clicked.connect(self._clear_pycache)
+        pycache_row.addWidget(self.clear_pycache_btn)
+
+        pycache_row.addStretch(1)
+        layout.addLayout(pycache_row)
 
         layout.addStretch(1)
         return page
@@ -526,6 +550,44 @@ class SettingsDialog(QDialog):
             from Utils.Utils_Logger import clear_logs_folder
             clear_logs_folder()
         except Exception as e:
+            QMessageBox.warning(self, tr("error"), str(e))
+
+    # --------------------------------------------------------------------------
+    # КЭШ PYTHON
+    # --------------------------------------------------------------------------
+
+    def _clear_pycache(self):
+        answer = QMessageBox.question(
+            self,
+            tr("settings_clear_pycache_title"),
+            tr("settings_clear_pycache_text"),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            from Utils.Utils_System import clear_pycache
+            removed = clear_pycache()
+
+            try:
+                from Utils.Utils_Logger import info
+                info(f"Pycache cleared: removed={removed}")
+            except Exception:
+                pass
+
+            QMessageBox.information(
+                self,
+                tr("settings_clear_pycache_title"),
+                trf("settings_clear_pycache_done", n=removed)
+            )
+        except Exception as e:
+            try:
+                from Utils.Utils_Logger import error
+                error(f"Pycache clear failed: {e}")
+            except Exception:
+                pass
             QMessageBox.warning(self, tr("error"), str(e))
 
     # --------------------------------------------------------------------------

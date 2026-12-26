@@ -29,7 +29,6 @@ def is_linux():
 
 
 def _spawn(args):
-    """Запускает системную команду, не блокируя процесс."""
     try:
         subprocess.Popen(
             args,
@@ -106,3 +105,23 @@ def reveal_path(path):
         return _spawn(["open", "-R", path])
 
     return open_in_system(parent)
+
+
+def clear_pycache(root_dir=None):
+    """Удаляет все папки __pycache__ в проекте. Возвращает число удалённых."""
+    import shutil
+
+    if root_dir is None:
+        root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    removed = 0
+    try:
+        for root, dirs, _files in os.walk(root_dir):
+            if "__pycache__" in dirs:
+                p = os.path.join(root, "__pycache__")
+                shutil.rmtree(p, ignore_errors=True)
+                removed += 1
+                dirs.remove("__pycache__")
+    except Exception:
+        pass
+    return removed

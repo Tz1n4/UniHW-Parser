@@ -1,15 +1,14 @@
 ================================================================
   UniHW-Parser
   РУКОВОДСТВО РАЗРАБОТЧИКА
-  Версия 1.3.0
+  Версия 1.3.6
 ================================================================
 
 НАЗНАЧЕНИЕ
 ----------------------------------------------------------------
 
-Документ описывает архитектуру UniHW-Parser и правила добавления
-нового кода. Цель — сохранять модульность, вендор-нейтральность ядра
-и избегать монолитных файлов.
+Документ описывает архитектуру UniHW-Parser и правила добавления нового
+кода. Цель — модульность, вендор-нейтральность ядра, отсутствие монолитов.
 
 Принцип:
   Core        — общее ядро, не знает про конкретных вендоров.
@@ -23,20 +22,22 @@
 
 Core/
   Core_Aggregator.py           — агрегатор импортов (PARSERS, Export, CRM)
-  Core_Dispatcher.py           — чтение файла → vendor/version → парсер
+  Core_Dispatcher.py           — чтение файла/архива → vendor/version → парсер
   Core_System_Info.py          — parse_system_info, detect_vendor/version
-  Core_CRM_Checker.py          — интеграция с CRM2 (OAuth2)
+                                 (СХД + сервер xFusion)
+  Core_CRM_Checker.py          — интеграция с CRM2 (Bearer, остатки ЗИП)
+  Core_Update_Checker.py       — проверка обновлений (GitHub Releases)
   Core_Export_Excel/
     Core_Export_Excel_ZIP.py         — генератор ЗИП-отчёта
     Core_Export_Excel_Details.py     — генератор детального отчёта
     Core_Export_Excel_Recheck.py     — перерасчёт ЗИП по CRM2 (логика)
     Export_Excel_Templates/          — шаблоны .xlsx
-  (Core_OCR.py — обёртка над OCR-библиотекой, когда появится)
 
 Vendors/
   Huawei/
     Huawei_Imports.py                — агрегатор импортов Huawei
-    Huawei_ZIP_Parsers/              — парсеры логов (V3/V5/V6)
+    Huawei_ZIP_Parsers/              — парсеры логов СХД (V3/V5/V6) +
+                                       сервер xFusion (Srv_V5)
     Huawei_Details_Parsers/          — парсеры деталей (BBU, Controller, ...)
   HPE/
     HPE_Imports.py
@@ -48,26 +49,29 @@ GUI/
   GUI_App.py                         — главное окно
   GUI_Main.py                        — запуск GUI
   GUI_Settings.py                    — настройки (разделы слева, Self-test)
-  GUI_Workers.py                     — фоновые потоки (QuickScan/Single/Batch/ZIPRecheck)
+  GUI_Workers.py                     — фоновые потоки (QuickScan / Single /
+                                       Batch / ServerArchiveFolder / ZIPRecheck)
   GUI_Styles.py                      — стили
   GUI_Dialogs/
     GUI_Dialog_Customer.py
     GUI_Dialog_Detailed_Analysis.py
-    GUI_Dialog_ZIP_Recheck.py        — окно «Перерасчёт ЗИП по CRM2»
+    GUI_Dialog_CRM2.py               — окно «Взаимодействие с CRM2»
+    GUI_Dialog_Reference.py          — окно «Справочная информация»
   GUI_Vendors_Details_Tabs/
-    GUI_Vendors_Details_Base_Tab.py  — базовый класс вкладки
-    GUI_Vendors_Details_Registry.py  — реестр вкладок по вендорам
+    GUI_Vendors_Details_Base_Tab.py
+    GUI_Vendors_Details_Registry.py
     GUI_Huawei_Details_Tabs/GUI_Huawei_Storage/...
     GUI_HPE_Details_Tabs/...         — когда появится
 
 Utils/
+  Utils_Archive.py                   — чтение файлов из вложенных архивов
   Utils_Constants.py                 — колонки, категории, формулы
   Utils_Locale.py                    — локализация RU/EN
-  Utils_Logger.py                    — логирование (Logs/, формат [date]: [mode][LEVEL] ...)
+  Utils_Logger.py                    — логирование (Logs/)
   Utils_Regex_Helpers.py             — regex, санитизация
   Utils_SelfTest.py                  — run_checks
-  Utils_System.py                    — открытие файлов/URL
-  Utils_Settings.py                  — Settings.ini (в обход QSettings)
+  Utils_System.py                    — открытие файлов/URL, clear_pycache
+  Utils_Settings.py                  — Settings.ini по секциям (без QSettings)
 
 
 ПРАВИЛА РАЗДЕЛЕНИЯ
@@ -75,7 +79,7 @@ Utils/
 
 1. Core/ — только вендор-нейтральное: диспетчеризация, определение
    вендора/версии, экспорт, CRM, агрегатор. Имён вендоров и специфики
-   логов (Product Model и т.п.) здесь быть не должно.
+   логов здесь быть не должно.
 
 2. Vendors/<Vendor>/ — всё, что знает про вендора: парсеры логов,
    парсеры деталей, вендорские константы, обёртки OCR, агрегатор
@@ -83,8 +87,7 @@ Utils/
 
 3. GUI/ — интерфейс. Вкладки детального анализа по вендорам — в
    GUI_Vendors_Details_Tabs/GUI_<Vendor>_Details_Tabs/. Списки
-   компонентов и вкладок в GUI_App/GUI_Dialogs не хардкодить — брать
-   из GUI_Vendors_Details_Registry.
+   компонентов и вкладок — из GUI_Vendors_Details_Registry.
 
 4. Utils/ — вспомогательное, вендор-нейтральное.
 
@@ -101,16 +104,16 @@ sys_info (parse_system_info):
       "name":     str,
       "serial":   str,
       "model":    str,
-      "version":  str,   # "V6"/"V5"/"V3" и т.п.
+      "version":  str,   # "V6"/"V5"/"V3"/"Srv_V5" и т.п.
       "fw":       str,
       "location": str,
     }
 
 component:
     {
-      "id":   str,   # уникальный ID (например, "CTE0.0", "0A")
+      "id":   str,   # уникальный ID (например, "CTE0.0", "0A", "DIMM000")
       "name": str,   # Description или заглушка
-      "type": str,   # Controller, Disk, BBU, ...
+      "type": str,   # Controller, Disk, BBU, CPU, Motherboard, ... 
       "bom":  str,   # Part Number (Item) или fallback
       # опционально:
       "stock_qty":     int,
@@ -121,80 +124,151 @@ component:
     __init__(content, sys_info)
     parse_all(progress_callback=None) -> list[component]
 
-Детальный парсер возвращает список словарей с полями, которые
-ожидает соответствующая вкладка (id, health, running, barcode, item,
-desc и т.д.).
+Для серверов xFusion: content — dict {"fru": ..., "config": ...}.
+
+Детальный парсер возвращает список словарей с полями, которые ожидает
+соответствующая вкладка.
+
+Диспетчер (Core_Dispatcher.HuaweiStorageParser):
+    parse_file(path)               — .txt (СХД) или .zip (сервер)
+    parse_archive(archive_path)    — zip → tar.gz → fruinfo/server_config
+    parse_server_files(fru, cfg)   — два txt-файла (сервер)
+    parse_server_texts(fru, cfg)   — тексты
 
 
-КАК ДОБАВИТЬ НОВЫЙ ВЕНДОР (пример: HPE)
+НАСТРОЙКИ (Settings.ini)
 ----------------------------------------------------------------
 
-1. Создать Vendors/HPE/ (если нет).
-2. Создать HPE_Imports.py:
-     from Vendors.HPE.HPE_Parsers.HPE_ZIP_Parsers... import ...
-     PARSERS = {"iLO5": ..., ...}
-     (DETAILS_TABS / ALL_COMPONENTS — если нужны вкладки)
-3. Создать парсеры в Vendors/HPE/HPE_Parsers/... — по файлу на
-   версию/тип.
-4. Core/Core_System_Info.py: добавить detect_vendor (маркеры HPE/iLO)
-   и _parse_hpe_system_info.
-5. Core/Core_Aggregator.py: добавить
-     from Vendors.HPE.HPE_Imports import PARSERS as HPE_PARSERS
-     PARSERS["hpe"] = HPE_PARSERS
-6. Core/Core_Dispatcher.py: не менять (выбор по vendor/version);
-   проверить, что version определяется или задаётся ("iLO5"/"OCR").
-7. Если нужен детальный анализ HPE:
-   - вкладки в GUI_Vendors_Details_Tabs/GUI_HPE_Details_Tabs/...
-   - реестр: GUI_Vendors_Details_Registry.py — добавить "hpe".
-8. Utils_SelfTest.py: добавить новые файлы в files_structure.
-9. Обновить Docs (CHANGELOG/USER_GUIDE/DEV_GUIDE).
-10. Прогнать Self-test и реальный сценарий.
+QSettings не используется. Чтение/запись — Utils/Utils_Settings.py.
+
+Секции:
+  [General]     — detailed_components, start_mode, active_tab,
+                  default_folder, export_folder, always_ask_export,
+                  auto_open, auto_open_details, include_synthetic,
+                  ask_customer, clear_console, clear_table,
+                  verbose_logging, language
+  [Parse_Mode]  — mode (0..3), last_file, last_folder
+  [CRM2]        — crm_enabled, crm_token
+  [Logs]        — log_cleanup_enabled, log_cleanup_days
+  [Window]      — width, height, x, y
+
+API:
+  S.get(key, default) / S.set(key, value)
+  S.get_int(key, default) / S.get_bool(key, default)
+  read_mode() / write_mode(None, idx)
+  read_components() / write_components(list)
+  read_crm_* / write_crm_*
+  read_log_cleanup_* / write_log_cleanup_*
+
+Ключ → секция определяется в _SECTION_MAP (Utils_Settings.py).
+
+
+РЕЖИМЫ GUI (индексы mode)
+----------------------------------------------------------------
+
+  0 — Один файл (конфиг-файл СХД)        SingleWorker (txt)
+  1 — Папка с файлами (конфиг-файл СХД)  BatchWorker (txt)
+  2 — Архив с логами (Сервер)            SingleWorker (mode=2, zip)
+  3 — Папка с архивами (Сервер)          ServerArchiveFolderWorker
+
+Файл → Открыть… (Ctrl+O) вызывает browse_input() — тот же диалог, что
+и кнопка «Обзор», с заголовком по текущему режиму (combo_mode_*).
+
+
+АРХИВЫ (Utils_Archive)
+----------------------------------------------------------------
+
+  is_archive(path)                   — .zip / .tar / .tar.gz / .tgz
+  extract_named_files(path, names)   — рекурсивный поиск файлов по имени
+                                       (в т.ч. во вложенных архивах),
+                                       декодирование UTF-8 / UTF-16
+  find_datacollect_archives(folder)  — рекурсивный поиск Datacollect*.zip
+
+
+СЕРВЕРЫ HUAWEI xFusion (Srv_V5)
+----------------------------------------------------------------
+
+  Файл: Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Srv_xFusion_V5.py
+  Класс: xFusionV5Parser
+  Ключ в PARSERS: "Srv_V5"
+
+  Вход: content = {"fru": текст fruinfo.txt, "config": текст server_config.txt}
+
+  Секции server_config.txt (заголовки с дефисами с обеих сторон):
+    Cpu info / Memory info / Card info / Fan info / PSU info / Storage info
+
+  Разбор:
+    CPU (Cpu info)               → type="CPU"
+    Memory (Memory info, без NO DIMM) → type="Memory"
+    Card info:
+      Pcie Card Info             → type="Expansion Board"
+      Riser Card Info            → type="Riser"
+      HDD Backplane Info         → type="HDD Backplane"
+      Main board Info            → type="Motherboard"
+    Fan info                     → type="Fan"
+    PSU info                     → type="Power Supply"
+    Storage info:
+      RAID Controller #N         → type="Controller"
+      Physical Drives            → type="Disk"
+
+  Категории (Utils_Constants.TYPE_TO_CATEGORY):
+    CPU → CPU
+    Motherboard → Motherboard
+    Riser → Expansion Board
+    HDD Backplane → Backplane
+
+  В корневой строке отчёта для Srv_V5:
+    K — Extend label Description из fruinfo.txt
+    L — "Server"
+
+
+КАК ДОБАВИТЬ НОВЫЙ ВЕНДОР
+----------------------------------------------------------------
+
+1. Создать Vendors/<Vendor>/.
+2. <Vendor>_Imports.py: PARSERS = {"<version>": ParserClass, ...}.
+3. Парсеры в Vendors/<Vendor>/... (по файлу на версию/тип).
+4. Core/Core_System_Info.py — detect_vendor и _parse_<vendor>_system_info.
+5. Core/Core_Aggregator.py — добавить <VENDOR>_PARSERS в PARSERS.
+6. Core/Core_Dispatcher.py — при необходимости ветка архива/сервера.
+7. Вкладки детального анализа → GUI_Vendors_Details_Registry.
+8. Utils_SelfTest.py — новые файлы.
+9. Docs (CHANGELOG / README / USER_GUIDE / DEV_GUIDE).
+
 
 ЛОГИРОВАНИЕ
 ----------------------------------------------------------------
 
 Utils/Utils_Logger.py:
-  - init_log(mode="GUI"|"Console", cleanup_days=0) — создаёт Logs/UniHW_YYYYMMDD_HHMMSS.log,
-    при необходимости чистит старые (по mtime).
-  - log(level, message) / info / warn / error — пишут [date]: [mode][LEVEL] message, flush.
-  - close_log(), open_logs_folder(), clear_logs_folder(), cleanup_old_logs(days).
+  init_log(mode="GUI"|"Console", cleanup_days=0)
+  info / warn / error
+  open_logs_folder / clear_logs_folder / cleanup_old_logs
 
-Инициализация — в Main.py (единая точка входа): GUI → init_log("GUI"),
-CLI → init_log("Console"). Вызовы из GUI/Core/Vendors — через
-from Utils.Utils_Logger import info/warn/error (обёрнуты в try/except,
-чтобы логгер не ломал основной сценарий).
-
-КАК ДОБАВИТЬ OCR
-----------------------------------------------------------------
-
-- Core/Core_OCR.py — обёртка над библиотекой (Tesseract/EasyOCR/PaddleOCR):
-  инициализация, извлечение текста/данных, предобработка, ошибки.
-  Вендор-нейтрально.
-- Vendors/<Vendor>/.../<Vendor>_OCR_Parser.py — вызов Core_OCR,
-  регулярки и маппинг вендора в унифицированный component.
-- Core_Dispatcher — ветка: вход-изображение/папка изображений и
-  vendor == "hpe" → HPE_OCR_Parser (либо version = "OCR").
-- При использовании OCR несколькими вендорами Core_OCR общий.
+Инициализация в Main.py. Вызовы из GUI/Core/Vendors — через
+from Utils.Utils_Logger import info/warn/error (в try/except).
 
 
 ПЕРЕРАСЧЁТ ЗИП ПО CRM2
 ----------------------------------------------------------------
 
-Логика:  Core/Core_Export_Excel/Core_Export_Excel_Recheck.py
-  - inspect_zip_file(file_path) — лёгкое чтение, проверка формы,
-    список систем + customer (B2).
-  - recheck_zip_file(file_path, checker, progress_callback=None) —
-    проход по дочерним строкам (M), Q/R/S/N, сохранение в
-    {имя}_перерасчёт_{timestamp}.xlsx.
-  - _find_zip_sheet(wb) — первый лист, проходящий проверку
-    заголовков A–T (по ключевым словам); имя листа не важно.
-  - _is_root_row: приоритет M → A → цвет (fallback).
+Логика: Core/Core_Export_Excel/Core_Export_Excel_Recheck.py
+  inspect_zip_file(file_path)
+  recheck_zip_file(file_path, checker, progress_callback=None)
 
-GUI:     GUI/GUI_Dialogs/GUI_Dialog_ZIP_Recheck.py
-         GUI/GUI_Workers.py → ZIPRecheckWorker
+GUI: GUI/GUI_Dialogs/GUI_Dialog_CRM2.py (класс CRM2Dialog)
+     GUI/GUI_Workers.py → ZIPRecheckWorker
 
-Локали:  zip_recheck_*, col_vendor
-Self-test: новые файлы добавлены в Utils_SelfTest.py
+Локали: zip_recheck_*, crm2_title, crm2_tab_recheck
+Self-test: GUI_Dialog_CRM2.py в files_structure
+
+
+ОЧИСТКА КЭША PYTHON
+----------------------------------------------------------------
+
+Utils/Utils_System.py → clear_pycache(root_dir=None) — рекурсивно удаляет
+все __pycache__ в проекте, возвращает число удалённых папок.
+Кнопка в GUI: Настройки → Диагностика → «Удалить кэш Python (__pycache__)».
+Событие пишется в лог (INFO: "Pycache cleared: removed=N").
 
 
 АНТИПАТТЕРНЫ
@@ -204,10 +278,10 @@ Self-test: новые файлы добавлены в Utils_SelfTest.py
 - Хардкод списков компонентов/вкладок в GUI.
 - Монолитные парсеры на все версии/вендоры.
 - Импорт GUI из Core/Vendors (направление: GUI → Core → Vendors → Utils).
+- QSettings для Settings.ini (использовать Utils_Settings).
 - Креды/секреты в коде и репозитории.
 - Дублирование общей логики (санитизация, regex, пути) вместо Utils/.
-- Изменение контракта sys_info/component без обновления парсеров
-  и экспортёров.
+- Изменение контракта sys_info/component без обновления парсеров/экспортёров.
 
 
 ЧЕК-ЛИСТ ПЕРЕД КОММИТОМ
@@ -217,76 +291,43 @@ Self-test: новые файлы добавлены в Utils_SelfTest.py
 [ ] Нет вендор-специфики в Core/.
 [ ] Нет хардкода списков в GUI (через реестр).
 [ ] Импорты без циклов (GUI → Core → Vendors → Utils).
-[ ] Self-test обновлён.
+[ ] Self-test обновлён (новые файлы).
 [ ] Проверен реальный сценарий (парсинг, экспорт, детальный анализ,
-    перерасчёт).
+    CRM2, архивы серверов).
 [ ] Нет секретов/кред в коде.
-[ ] Docs обновлены при необходимости.
-[ ] Версия (PARSER_VERSION) поднята, если релиз.
-
-
-ПРИМЕР: НОВЫЙ ПАРСЕР HUAWEI V7 (условно)
-----------------------------------------------------------------
-
-1. Vendors/Huawei/Huawei_ZIP_Parsers/Huawei_ZIP_Parser_Storage_V7.py
-   — класс V7Parser с parse_all().
-2. Vendors/Huawei/Huawei_Imports.py:
-     from ...V7 import V7Parser
-     PARSERS["V7"] = V7Parser
-3. Core/Core_System_Info.py — detect_version: правило для V7.
-4. Utils_SelfTest.py — путь к файлу в files_structure.
-5. Проверить на реальном логе, Self-test, экспорт.
+[ ] Docs обновлены.
+[ ] Версия (PARSER_VERSION) поднята.
 
 
 ПРОМПТ ДЛЯ ИИ-АГЕНТА
 ----------------------------------------------------------------
 
-Ниже — вводный промпт для ИИ-ассистента (Harness, Copilot, ChatGPT,
-Claude и т.п.). Использовать в начале сессии.
+Ты — ИИ-ассистент проекта UniHW-Parser (Python 3.12, PyQt6, openpyxl).
+Проект — парсер логов Huawei (СХД OceanStor/Dorado V3/V5/V6 и серверы
+xFusion 2288H V5), Excel-отчёты по форме ЗИП, детальный анализ,
+перерасчёт ЗИП по CRM2.
 
----- НАЧАЛО ПРОМПТА ----
-
-Ты — ИИ-ассистент, работающий с проектом UniHW-Parser (Python 3.12,
-PyQt6, openpyxl). Проект — парсер логов оборудования (Huawei Storage,
-в перспективе HPE), генерация Excel-отчётов по форме ЗИП, детальный
-анализ компонентов и перерасчёт ЗИП по CRM2.
-
-Архитектура:
-- Core/ — вендор-нейтральное ядро: Core_Aggregator (импорты),
-  Core_Dispatcher (выбор парсера по vendor/version), Core_System_Info
-  (шапка лога, detect_vendor/version), Core_CRM_Checker (OAuth2 CRM2),
-  Core_Export_Excel/ (ZIP, Details, Recheck; шаблоны в
-  Export_Excel_Templates/).
-- Vendors/<Vendor>/ — всё вендор-специфичное: <Vendor>_Imports.py,
-  <Vendor>_ZIP_Parsers/, <Vendor>_Details_Parsers/.
-- GUI/ — PyQt6: GUI_App, GUI_Settings (левое меню разделов + Self-test),
-  GUI_Workers, GUI_Dialogs (в т.ч. GUI_Dialog_ZIP_Recheck),
-  GUI_Vendors_Details_Tabs/ (вкладки по вендорам +
-  GUI_Vendors_Details_Registry).
-- Utils/ — константы, локаль (RU/EN), regex/санитизация, settings,
-  self-test.
+Архитектура: Core/ (вендор-нейтральное), Vendors/<Vendor>/ (логика),
+GUI/ (PyQt6), Utils/ (вспомогательное). Направление зависимостей:
+GUI → Core → Vendors → Utils.
 
 Правила:
-1. Вендор-специфику не класть в Core/ — только в Vendors/<Vendor>/.
-2. Списки компонентов/вкладок в GUI — только через
-   GUI_Vendors_Details_Registry.
-3. Один файл — одна ответственность; парсеры разбивать по версиям/типам.
-4. Направление зависимостей: GUI → Core → Vendors → Utils.
-5. Контракты:
-   sys_info = {vendor, name, serial, model, version, fw, location}
-   component = {id, name, type, bom} (+ stock_qty, stock_analogs)
+1. Вендор-специфику — только в Vendors/<Vendor>/.
+2. Списки компонентов/вкладок — через GUI_Vendors_Details_Registry.
+3. Один файл — одна ответственность.
+4. Контракты: sys_info = {vendor, name, serial, model, version, fw, location};
+   component = {id, name, type, bom} (+ stock_qty, stock_analogs).
    Парсер: __init__(content, sys_info); parse_all(progress_callback=None).
-6. Секреты/креды — только Settings.ini или env.
-7. При добавлении файлов — обновлять Utils_SelfTest и Docs.
-8. Перед изменением — проверять, не ломает ли Huawei-часть; после —
-   Self-test и реальный сценарий.
-9. Стиль: PEP8, докстринги модулей/классов, локализация UI через
-   tr/trf; строки-данные отчёта (TEXT_*, категории) не переводить.
-10. Новый вендор/парсер/OCR — по разделам DEV_GUIDE.
+   Для серверов content — dict {"fru", "config"}.
+5. Настройки — только через Utils_Settings (Settings.ini по секциям).
+   QSettings не использовать.
+6. Секреты — только Settings.ini / env.
+7. Новые файлы → Utils_SelfTest.py + Docs.
+8. Проверять, что не ломается Huawei-часть; после — Self-test.
+9. Стиль: PEP8, докстринги, UI через tr/trf; строки-данные отчёта
+   (TEXT_*, категории) не переводить.
+10. Режимы GUI (mode): 0=single, 1=batch, 2=server_archive,
+    3=server_archive_folder.
 
-Если не уверен:
-- Сначала предложить план (файлы, импорты, риски), потом код.
-- Не переписывать существующие файлы целиком без необходимости.
-- При изменении контракта — перечислить все места для обновления.
-
----- КОНЕЦ ПРОМПТА ----
+Если не уверен: сначала предложить план (файлы, импорты, риски),
+потом код; не переписывать существующие файлы без необходимости.

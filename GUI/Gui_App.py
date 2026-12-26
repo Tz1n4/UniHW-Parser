@@ -8,6 +8,7 @@ import os
 import csv
 from datetime import datetime
 
+
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QTextEdit, QFileDialog,
@@ -22,7 +23,8 @@ from GUI.GUI_Workers import SingleWorker, BatchWorker, QuickScanWorker, ServerAr
 from GUI.GUI_Settings import SettingsDialog
 from GUI.GUI_Dialogs.GUI_Dialog_Detailed_Analysis import DetailedAnalysisDialog
 from GUI.GUI_Dialogs.GUI_Dialog_Customer import CustomerDialog
-from GUI.GUI_Dialogs.GUI_Dialog_ZIP_Recheck import ZIPRecheckDialog
+from GUI.GUI_Dialogs.GUI_Dialog_CRM2 import CRM2Dialog
+from GUI.GUI_Dialogs.GUI_Dialog_Reference import ReferenceDialog
 from GUI.GUI_Styles import (
     STYLE_BTN_ACTIVE, STYLE_BTN_INACTIVE, STYLE_BTN_DARK, STYLE_BTN_DANGER
 )
@@ -34,7 +36,7 @@ from Utils.Utils_Settings import (
 )
 from Utils.Utils_System import open_in_system, open_url, reveal_path
 from Utils.Utils_Constants import (
-    PARSER_NAME, PARSER_VERSION, SUPPORTED_VERSIONS_DESCRIPTION, USEFUL_LINKS
+    PARSER_NAME, PARSER_VERSION, USEFUL_LINKS
 )
 from Utils.Utils_Locale import tr, trf
 from Utils.Utils_Archive import is_archive, find_datacollect_archives
@@ -583,28 +585,6 @@ class HuaHWTrackerGUI(QMainWindow):
             self.action_btn.setEnabled(False)
             self.action_btn.setStyleSheet(STYLE_BTN_DARK)
 
-    def _menu_open_file(self):
-        self.mode_combo.setCurrentIndex(0)
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, tr("menu_open_file"), "", "Text Files (*.txt);;All Files (*)"
-        )
-        if file_path:
-            self.path_edit.setText(file_path)
-            self._remember_path(file_path)
-            self._save_on_change()
-            self.tabs.setCurrentIndex(1)
-            self._start_quick_scan(file_path)
-
-    def _menu_open_folder(self):
-        self.mode_combo.setCurrentIndex(1)
-        folder = QFileDialog.getExistingDirectory(self, tr("menu_open_folder"))
-        if folder:
-            self.path_edit.setText(folder)
-            self._remember_path(folder)
-            self._save_on_change()
-            self.tabs.setCurrentIndex(1)
-            self._start_quick_scan(folder)
-
     def browse_input(self):
         default_folder = S.get("default_folder", "")
         if not (default_folder and os.path.isdir(default_folder)):
@@ -612,7 +592,7 @@ class HuaHWTrackerGUI(QMainWindow):
 
         if self.is_server_archive_mode():
             file_path, _ = QFileDialog.getOpenFileName(
-                self, tr("menu_open_file"), default_folder,
+                self, tr("combo_mode_server_archive"), default_folder,
                 "Archives (*.zip);;All Files (*)"
             )
             if file_path:
@@ -625,7 +605,7 @@ class HuaHWTrackerGUI(QMainWindow):
 
         if self.is_server_archive_folder_mode():
             folder = QFileDialog.getExistingDirectory(
-                self, tr("menu_open_folder"), default_folder
+                self, tr("combo_mode_server_archive_folder"), default_folder
             )
             if folder:
                 self.path_edit.setText(folder)
@@ -637,7 +617,7 @@ class HuaHWTrackerGUI(QMainWindow):
 
         if self.is_batch_mode():
             folder = QFileDialog.getExistingDirectory(
-                self, tr("menu_open_folder"), default_folder
+                self, tr("combo_mode_batch"), default_folder
             )
             if folder:
                 self.path_edit.setText(folder)
@@ -647,7 +627,7 @@ class HuaHWTrackerGUI(QMainWindow):
                 self._start_quick_scan(folder)
         else:
             file_path, _ = QFileDialog.getOpenFileName(
-                self, tr("menu_open_file"), default_folder,
+                self, tr("combo_mode_single"), default_folder,
                 "Text Files (*.txt);;All Files (*)"
             )
             if file_path:
@@ -1023,15 +1003,10 @@ class HuaHWTrackerGUI(QMainWindow):
 
         file_menu = menubar.addMenu(tr("menu_file"))
 
-        act_open_file = QAction(tr("menu_open_file"), self)
-        act_open_file.setShortcut(QKeySequence("Ctrl+O"))
-        act_open_file.triggered.connect(self._menu_open_file)
-        file_menu.addAction(act_open_file)
-
-        act_open_folder = QAction(tr("menu_open_folder"), self)
-        act_open_folder.setShortcut(QKeySequence("Ctrl+Shift+O"))
-        act_open_folder.triggered.connect(self._menu_open_folder)
-        file_menu.addAction(act_open_folder)
+        act_open = QAction(tr("menu_open"), self)
+        act_open.setShortcut(QKeySequence("Ctrl+O"))
+        act_open.triggered.connect(self.browse_input)
+        file_menu.addAction(act_open)
 
         file_menu.addSeparator()
 
@@ -1049,13 +1024,14 @@ class HuaHWTrackerGUI(QMainWindow):
 
         tools_menu = menubar.addMenu(tr("menu_tools"))
 
-        act_zip_recheck = QAction(tr("menu_zip_recheck"), self)
-        act_zip_recheck.triggered.connect(self.show_zip_recheck)
-        tools_menu.addAction(act_zip_recheck)
+        act_crm2 = QAction(tr("menu_crm2"), self)
+        act_crm2.triggered.connect(self.show_crm2)
+        tools_menu.addAction(act_crm2)
 
         tools_menu.addSeparator()
 
         act_detailed = QAction(tr("menu_detailed_analysis"), self)
+
         act_detailed.setShortcut(QKeySequence("Ctrl+D"))
         act_detailed.triggered.connect(self.show_detailed_analysis)
         tools_menu.addAction(act_detailed)
@@ -1068,18 +1044,10 @@ class HuaHWTrackerGUI(QMainWindow):
 
         help_menu = menubar.addMenu(tr("menu_help"))
 
-        act_quickstart = QAction(tr("menu_quickstart"), self)
-        act_quickstart.setShortcut(QKeySequence("F1"))
-        act_quickstart.triggered.connect(self.show_quick_start)
-        help_menu.addAction(act_quickstart)
-
-        act_readme = QAction(tr("menu_readme"), self)
-        act_readme.triggered.connect(self.open_readme)
-        help_menu.addAction(act_readme)
-
-        act_changelog = QAction(tr("menu_changelog"), self)
-        act_changelog.triggered.connect(self.open_changelog)
-        help_menu.addAction(act_changelog)
+        act_reference = QAction(tr("menu_reference"), self)
+        act_reference.setShortcut(QKeySequence("F1"))
+        act_reference.triggered.connect(self.show_reference)
+        help_menu.addAction(act_reference)
 
         help_menu.addSeparator()
 
@@ -1188,13 +1156,13 @@ class HuaHWTrackerGUI(QMainWindow):
             except Exception:
                 pass
 
-    def show_zip_recheck(self):
+    def show_crm2(self):
         try:
             from Utils.Utils_Logger import info
-            info("Open ZIP Recheck dialog")
+            info("Open CRM2 dialog")
         except Exception:
             pass
-        dlg = ZIPRecheckDialog(self)
+        dlg = CRM2Dialog(self)
         dlg.exec()
 
     def show_detailed_analysis(self):
@@ -1243,40 +1211,9 @@ class HuaHWTrackerGUI(QMainWindow):
         dlg.exec()
         self.detailed_components = dlg.selected_components
 
-    def show_quick_start(self):
-        supported_lines = [f"&nbsp;&nbsp;<b>{ver}</b> &mdash; {desc}" for ver, desc in SUPPORTED_VERSIONS_DESCRIPTION.items()]
-        supported_html = "<br>".join(supported_lines)
-        text = (
-            f"<h3>{trf('qs_header', name=PARSER_NAME)}</h3>"
-            f"<p>{tr('qs_step1')}</p><ul><li>{tr('qs_single_desc')}</li><li>{tr('qs_batch_desc')}</li></ul>"
-            f"<p>{tr('qs_step2')}</p><p>{tr('qs_step3')}</p><p>{tr('qs_step4')}</p><hr>"
-            f"<p>{tr('qs_supported')}</p><p>{supported_html}</p><p>{tr('qs_troubleshooting')}</p><hr><p>{tr('qs_footer')}</p>"
-        )
-        QMessageBox.information(self, tr("qs_title"), text)
-
-    def open_readme(self):
-        script_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        readme_path = os.path.join(script_dir, "Docs", "README.txt")
-        if not os.path.exists(readme_path):
-            readme_path = os.path.join(script_dir, "README.txt")
-        if not os.path.exists(readme_path):
-            QMessageBox.warning(self, tr("error"), trf("err_readme_missing", path=readme_path))
-            return
-        if open_in_system(readme_path):
-            self.status_bar.showMessage(trf("cli_opened", path=readme_path))
-        else:
-            QMessageBox.critical(self, tr("error"), trf("err_open_readme", e=readme_path))
-
-    def open_changelog(self):
-        script_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        path = os.path.join(script_dir, "Docs", "CHANGELOG.txt")
-        if not os.path.exists(path):
-            QMessageBox.warning(self, tr("error"), trf("err_changelog_missing", path=path))
-            return
-        if open_in_system(path):
-            self.status_bar.showMessage(trf("cli_opened", path=path))
-        else:
-            QMessageBox.critical(self, tr("error"), trf("err_open_changelog", e=path))
+    def show_reference(self):
+        dlg = ReferenceDialog(self)
+        dlg.exec()
 
     def _open_url(self, url):
         if open_url(url):

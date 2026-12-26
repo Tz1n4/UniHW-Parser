@@ -11,16 +11,8 @@ import os
 # 1. ОБЩИЕ СВЕДЕНИЯ О ПАРСЕРЕ
 # ==============================================================================
 
-PARSER_VERSION = "1.3.5"
+PARSER_VERSION = "1.3.6"
 PARSER_NAME = "UniHW-Parser"
-
-SUPPORTED_VERSIONS_DESCRIPTION = {
-    "V3": "OceanStor 5300 / 5500 / 5600, OceanStor Dorado 5000 / 6000",
-    "V5": "OceanStor 2600 / 5110 / 5210 / 5300 / 5500 / 5600 V5",
-    "V6": "OceanStor Dorado 3000 / 5000 / 6000 / 8000",
-}
-
-SUPPORTED_VERSIONS = tuple(SUPPORTED_VERSIONS_DESCRIPTION.keys())
 
 GUI_WINDOW_TITLE_TEMPLATE = "{name} - GUI v{version}"
 

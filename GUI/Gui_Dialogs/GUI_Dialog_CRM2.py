@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-GUI_Dialog_ZIP_Recheck.py — окно «Перерасчёт ЗИП по CRM2».
+GUI_Dialog_CRM2.py — окно «Взаимодействие с CRM2».
+Слева список разделов, справа содержимое (пока один раздел — «Перерасчёт ЗИП»).
 """
 
 import os
@@ -10,6 +11,7 @@ from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QFileDialog, QMessageBox, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QProgressBar,
+    QListWidget, QStackedWidget, QWidget,
 )
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
@@ -20,13 +22,13 @@ from Utils.Utils_Settings import read_crm_enabled, read_crm_token
 from GUI.GUI_Workers import ZIPRecheckWorker
 
 
-class ZIPRecheckDialog(QDialog):
-    """Окно перерасчёта ЗИП-отчёта по CRM2."""
+class CRM2Dialog(QDialog):
+    """Окно «Взаимодействие с CRM2»."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(tr("zip_recheck_title"))
-        self.setMinimumSize(900, 620)
+        self.setWindowTitle(tr("crm2_title"))
+        self.setMinimumSize(1150, 680)
 
         self.file_path = ""
         self.last_output_path = ""
@@ -41,7 +43,49 @@ class ZIPRecheckDialog(QDialog):
     # --------------------------------------------------------------------------
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setSpacing(10)
+
+        body = QHBoxLayout()
+        body.setSpacing(12)
+
+        self.nav_list = QListWidget()
+        self.nav_list.setFixedWidth(200)
+        self.nav_list.setStyleSheet("""
+            QListWidget {
+                background-color: #1e1e1e;
+                color: #d4d4d4;
+                border: 1px solid #3c3c3c;
+                border-radius: 3px;
+                outline: none;
+            }
+            QListWidget::item { padding: 8px 10px; }
+            QListWidget::item:selected {
+                background-color: #2d2d2d;
+                color: #2196F3;
+                font-weight: bold;
+            }
+            QListWidget::item:hover { background-color: #2a2a2a; }
+        """)
+        self.nav_list.addItem(tr("crm2_tab_recheck"))
+        body.addWidget(self.nav_list)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_page_recheck())
+        body.addWidget(self.stack, 1)
+
+        root.addLayout(body, 1)
+
+        self.nav_list.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav_list.setCurrentRow(0)
+
+    # --------------------------------------------------------------------------
+    # СТРАНИЦА «ПЕРЕРАСЧЁТ ЗИП»
+    # --------------------------------------------------------------------------
+
+    def _build_page_recheck(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
         layout.setSpacing(10)
 
         header = QLabel(tr("zip_recheck_title"))
@@ -104,18 +148,20 @@ class ZIPRecheckDialog(QDialog):
         self.systems_table.setAlternatingRowColors(True)
         self.systems_table.setSortingEnabled(True)
         self.systems_table.verticalHeader().setVisible(False)
+        self.systems_table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
 
         header_view = self.systems_table.horizontalHeader()
+        header_view.setMinimumSectionSize(80)
         header_view.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
         header_view.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         header_view.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
         header_view.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
         header_view.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
 
-        self.systems_table.setColumnWidth(0, 220)
-        self.systems_table.setColumnWidth(1, 120)
-        self.systems_table.setColumnWidth(2, 180)
-        self.systems_table.setColumnWidth(3, 200)
+        self.systems_table.setColumnWidth(0, 200)
+        self.systems_table.setColumnWidth(1, 100)
+        self.systems_table.setColumnWidth(2, 160)
+        self.systems_table.setColumnWidth(3, 180)
 
         layout.addWidget(self.systems_table, 1)
 
@@ -158,6 +204,8 @@ class ZIPRecheckDialog(QDialog):
         btn_row.addWidget(close_btn)
 
         layout.addLayout(btn_row)
+
+        return page
 
     # --------------------------------------------------------------------------
     # CRM2
@@ -212,7 +260,6 @@ class ZIPRecheckDialog(QDialog):
             self.run_btn.setEnabled(False)
             return
 
-        # Заказчик (из B2)
         cust = (result.get("customer") or "").strip()
         if not cust:
             cust = tr("zip_recheck_customer_not_specified")
@@ -253,7 +300,6 @@ class ZIPRecheckDialog(QDialog):
             QMessageBox.warning(self, tr("zip_recheck_error"), tr("zip_recheck_no_file"))
             return
 
-        # Проверка CRM2 при нажатии
         self._update_crm_indicator()
         if self.checker is None:
             QMessageBox.warning(self, tr("zip_recheck_error"), tr("zip_recheck_crm_required"))
