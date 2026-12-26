@@ -3,25 +3,9 @@
 """
 Parser_V5.py — парсер логов Huawei Storage V5.
 
-Поддерживает два подтипа V5:
-1. "Плоский" V5 (OceanStor 2600 V5) — Power/Fan/BBU/IOM/Expander/Enclosure
-   идут в своих секциях верхнего уровня, поля: ID:, Power ID:, Fan ID:, BBU ID:, Board ID:.
-2. "Вложенный" V5 (OceanStor 5110 / 5500 V5) — Power/Fan/BBU/IOM/Expander
-   идут ВНУТРИ секции Controller N, поля: Power ID:, Fan ID:, BBU ID:, Board ID:.
-
-Диски — всегда через таблицу "#### Disk Info ####" + детальные блоки
-"Member Disk Info" с Disk Elabel (формат идентичен V6).
-
-SFP — либо в отдельной секции "SFP----" (2600 V5), либо внутри
-"SFP Info:" в ETH Port / SAS Port / FC Port (5110 / 5500 V5).
-
-Каждый компонент — dict:
-    {
-        "id":   str,   # уникальный ID из лога
-        "name": str,   # Description из Elabel (или заглушка)
-        "type": str,   # тип компонента
-        "bom":  str,   # Item из Elabel (или BOM из SN)
-    }
+Поддерживает два подтипа V5 через единый механизм изоляции секций:
+1. "Плоский" V5 (OceanStor 2600 V5) — секции верхнего уровня.
+2. "Вложенный" V5 (OceanStor 5110 / 5500 V5) — секции внутри Controller N.
 """
 
 import re
@@ -41,6 +25,25 @@ class V5Parser:
     def __init__(self, content, sys_info):
         self.content = content
         self.sys_info = sys_info
+
+    # --------------------------------------------------------------------------
+    # ВСПОМОГАТЕЛЬНЫЙ МЕТОД ИЗОЛЯЦИИ СЕКЦИЙ
+    # --------------------------------------------------------------------------
+
+    def _extract_sections(self, *section_names: str) -> str:
+        """
+        Извлекает и объединяет содержимое всех секций с указанными заголовками
+        (вида 'Section Name------'). Исключает пересечения между разными типами
+        оборудования вне зависимости от того, плоский лог или вложенный.
+        """
+        names_alt = "|".join(re.escape(name) for name in section_names)
+        pattern = (
+            rf'(?:^|\n)\s*(?:{names_alt})\s*-{{5,}}\s*\n'
+            rf'(.*?)'
+            rf'(?=\n\s*[A-Za-z0-9_()][A-Za-z0-9_ ()/.-]*-{{5,}}|\n#{{5,}}|\Z)'
+        )
+        matches = re.findall(pattern, self.content, re.DOTALL)
+        return "\n".join(matches)
 
     # --------------------------------------------------------------------------
     # ДИСПЕТЧЕР
@@ -93,20 +96,14 @@ class V5Parser:
         components = []
         seen_ids = set()
 
-        section_match = re.search(
-            r'\nENCLOSURE-{5,}(.*?)(?=\n[A-Z][A-Za-z ]+-{5,}|\Z)',
-            self.content,
-            re.DOTALL
-        )
-        if not section_match:
+        section_text = self._extract_sections("Enclosure Info", "ENCLOSURE")
+        if not section_text:
             section_text = self.content
-        else:
-            section_text = section_match.group(1)
 
         pattern = (
             r'Enclosure ID:\s*((?:CTE|DAE|DSW)\d+)\s*\n'
             r'(.*?)'
-            r'(?=\n\s*Enclosure ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*Enclosure ID:|\Z)'
         )
 
         for m in re.finditer(pattern, section_text, re.DOTALL):
@@ -118,11 +115,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*Enclosure ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -131,11 +124,7 @@ class V5Parser:
 
             bom = make_bom_from_label_or_serial(lbl, serial=sn)
             name = make_name_from_label(lbl, fallback_text=TEXT_NO_DESCRIPTION)
-
-            if enc_id.startswith("DSW"):
-                comp_type = "Data Switch"
-            else:
-                comp_type = "Enclosure"
+            comp_type = "Data Switch" if enc_id.startswith("DSW") else "Enclosure"
 
             components.append({
                 "id":   enc_id,
@@ -150,18 +139,26 @@ class V5Parser:
     # 2. CONTROLLERS
     # --------------------------------------------------------------------------
 
+    # --------------------------------------------------------------------------
+    # 2. CONTROLLERS
+    # --------------------------------------------------------------------------
+
     def parse_controllers(self):
         """Парсит контроллеры (0A, 0B, 0C, 0D)."""
         components = []
         seen_ids = set()
 
+        section_text = self._extract_sections("Control Board Info")
+        if not section_text:
+            section_text = self.content
+
         pattern = (
-            r'Controller ID:\s*(\d+[A-Z])\s*\n'
+            r'Controller(?:\s+ID)?:\s*(\d+[A-Z])\s*\n'
             r'(.*?)'
-            r'(?=\n\s*Controller ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*Controller(?:\s+ID)?:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
+        for m in re.finditer(pattern, section_text, re.DOTALL):
             ctrl_id = m.group(1)
             if ctrl_id in seen_ids:
                 continue
@@ -173,11 +170,7 @@ class V5Parser:
                 continue
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*Controller ID:|\n\s*Management|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -194,6 +187,7 @@ class V5Parser:
             })
 
         return components
+
 
     # --------------------------------------------------------------------------
     # 3. DISKS (таблица "#### Disk Info ####" + Member Disk Info)
@@ -213,6 +207,7 @@ class V5Parser:
             return components
 
         table_content = table_match.group(1)
+        member_disk_text = self._extract_sections("Member Disk Info") or self.content
 
         row_pattern = (
             r'((?:CTE|DAE)\d+\.\d+)\s+'
@@ -230,7 +225,6 @@ class V5Parser:
         for m in re.finditer(row_pattern, table_content):
             disk_id = m.group(1)
             disk_type = m.group(2)
-            barcode = m.group(3)
             item = m.group(4)
 
             if disk_id in seen_ids:
@@ -241,7 +235,7 @@ class V5Parser:
 
             detail_match = re.search(
                 rf'Disk Frame and Slot ID:\s*{re.escape(disk_id)}\s*\n(.*?)(?=\n\s*Disk ID:|\Z)',
-                self.content,
+                member_disk_text,
                 re.DOTALL
             )
             if detail_match:
@@ -268,26 +262,28 @@ class V5Parser:
             })
 
         return components
-
     # --------------------------------------------------------------------------
     # 4. POWER SUPPLY
     # --------------------------------------------------------------------------
 
     def parse_power(self):
-        """Парсит блоки Power (ID: ... / Power ID: ...)."""
+        """Парсит блоки Power строго из секций Power Info."""
         components = []
         seen_ids = set()
+
+        section_text = self._extract_sections("Power Info")
+        if not section_text:
+            return components
 
         pattern = (
             r'(?:^|\n)\s*(?:Power )?ID:\s*'
             r'((?:CTE|DAE)\d+\.(?:PSU|POWER)\s*\d+)\s*\n'
             r'(.*?)'
-            r'(?=\n\s*(?:Power )?ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*(?:Enclosure |Power )?ID:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
-            psu_id_raw = m.group(1)
-            psu_id = re.sub(r'\s+', '', psu_id_raw)
+        for m in re.finditer(pattern, section_text, re.DOTALL):
+            psu_id = re.sub(r'\s+', '', m.group(1))
             if psu_id in seen_ids:
                 continue
             seen_ids.add(psu_id)
@@ -295,11 +291,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*(?:Power )?ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -311,8 +303,23 @@ class V5Parser:
                 if item_m and item_m.group(1).strip() != "--":
                     lbl["item"] = item_m.group(1).strip()
 
+            fallback_name = TEXT_NO_DESCRIPTION
+            mfg_m = re.search(r'Manufacturer:\s*(.+)', block)
+            mod_m = re.search(r'Model:\s*(.+)', block)
+            type_m = re.search(r'Type:\s*(.+)', block)
+
+            mfg = mfg_m.group(1).strip() if mfg_m else ""
+            mod = mod_m.group(1).strip() if mod_m else ""
+            ptype = type_m.group(1).strip() if type_m else ""
+
+            if mod and mod != "--":
+                parts = [p for p in (mfg, mod) if p and p != "--"]
+                fallback_name = " ".join(parts)
+                if ptype and ptype != "--":
+                    fallback_name += f" ({ptype})"
+
             bom = make_bom_from_label_or_serial(lbl, serial=sn)
-            name = make_name_from_label(lbl, fallback_text=TEXT_NO_DESCRIPTION)
+            name = make_name_from_label(lbl, fallback_text=fallback_name)
 
             components.append({
                 "id":   psu_id,
@@ -328,20 +335,23 @@ class V5Parser:
     # --------------------------------------------------------------------------
 
     def parse_fan(self):
-        """Парсит блоки Fan (ID: ... / Fan ID: ...)."""
+        """Парсит блоки Fan строго из секций Fan Info."""
         components = []
         seen_ids = set()
+
+        section_text = self._extract_sections("Fan Info")
+        if not section_text:
+            return components
 
         pattern = (
             r'(?:^|\n)\s*(?:Fan )?ID:\s*'
             r'((?:CTE|DAE)\d+(?:\.[A-Z])?\.FAN\s*\d+)\s*\n'
             r'(.*?)'
-            r'(?=\n\s*(?:Fan )?ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*(?:Enclosure |Fan )?ID:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
-            fan_id_raw = m.group(1)
-            fan_id = re.sub(r'\s+', '', fan_id_raw)
+        for m in re.finditer(pattern, section_text, re.DOTALL):
+            fan_id = re.sub(r'\s+', '', m.group(1))
             if fan_id in seen_ids:
                 continue
             seen_ids.add(fan_id)
@@ -349,11 +359,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*(?:Fan )?ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -380,19 +386,23 @@ class V5Parser:
     # --------------------------------------------------------------------------
 
     def parse_bbu(self):
-        """Парсит блоки BBU (ID: ... / BBU ID: ...)."""
+        """Парсит блоки BBU строго из секций BBU Info."""
         components = []
         seen_ids = set()
 
+        section_text = self._extract_sections("BBU Info")
+        if not section_text:
+            return components
+
         pattern = (
             r'(?:^|\n)\s*(?:BBU )?ID:\s*'
-            r'(CTE\d+(?:\.(?:[A-Z]\.BBU|BBU\d+|\d+|[A-Z]\.\d+)))\s*\n'
+            r'(CTE\d+(?:\.(?:[A-Z]\.BBU\s*\d*|BBU\s*\d+|\d+|[A-Z]\.\d+)))\s*\n'
             r'(.*?)'
-            r'(?=\n\s*(?:BBU )?ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*(?:Enclosure |BBU )?ID:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
-            bbu_id = m.group(1)
+        for m in re.finditer(pattern, section_text, re.DOTALL):
+            bbu_id = re.sub(r'\s+', '', m.group(1))
             if bbu_id in seen_ids:
                 continue
             seen_ids.add(bbu_id)
@@ -400,11 +410,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*(?:BBU )?ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -421,24 +427,27 @@ class V5Parser:
             })
 
         return components
-
     # --------------------------------------------------------------------------
     # 7. I/O MODULE (Interface Board)
     # --------------------------------------------------------------------------
 
     def parse_iom(self):
-        """Парсит Interface Board (ID: ... / Board ID: CTE*)."""
+        """Парсит Interface Board строго из секций Interface Board."""
         components = []
         seen_ids = set()
+
+        section_text = self._extract_sections("Interface Board")
+        if not section_text:
+            return components
 
         pattern = (
             r'(?:^|\n)\s*(?:Board )?ID:\s*'
             r'(CTE\d+\.[A-Z]\.IOM\d+)\s*\n'
             r'(.*?)'
-            r'(?=\n\s*(?:Board )?ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*(?:Enclosure |Board )?ID:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
+        for m in re.finditer(pattern, section_text, re.DOTALL):
             board_id = m.group(1)
             if board_id in seen_ids:
                 continue
@@ -447,11 +456,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*(?:Board )?ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -474,18 +479,22 @@ class V5Parser:
     # --------------------------------------------------------------------------
 
     def parse_expander(self):
-        """Парсит Expander Board (ID: ... / Board ID: DAE*)."""
+        """Парсит Expander Board строго из секций Expander Board Info."""
         components = []
         seen_ids = set()
+
+        section_text = self._extract_sections("Expander Board Info")
+        if not section_text:
+            return components
 
         pattern = (
             r'(?:^|\n)\s*(?:Board )?ID:\s*'
             r'(DAE\d+\.[A-Z])\s*\n'
             r'(.*?)'
-            r'(?=\n\s*(?:Board )?ID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+            r'(?=\n\s*(?:Enclosure |Board )?ID:|\Z)'
         )
 
-        for m in re.finditer(pattern, self.content, re.DOTALL):
+        for m in re.finditer(pattern, section_text, re.DOTALL):
             exp_id = m.group(1)
             if exp_id in seen_ids:
                 continue
@@ -494,11 +503,7 @@ class V5Parser:
             block = m.group(2)
 
             lbl = {"description": "N/A", "barcode": "N/A", "item": "N/A"}
-            elabel_m = re.search(
-                r'Electronic Label:\s*(.*?)(?=\n\s*(?:Board )?ID:|\Z)',
-                block,
-                re.DOTALL
-            )
+            elabel_m = re.search(r'Electronic Label:\s*(.*)', block, re.DOTALL)
             if elabel_m:
                 lbl = extract_label_fields(elabel_m.group(1))
 
@@ -525,43 +530,37 @@ class V5Parser:
         components = []
         seen_serials = set()
 
-        sfp_section_match = re.search(
-            r'\nSFP-{5,}(.*?)(?=\n[A-Z][A-Za-z ]+-{5,}|\Z)',
-            self.content,
-            re.DOTALL
-        )
-        if sfp_section_match:
-            sfp_section = sfp_section_match.group(1)
+        sfp_section = self._extract_sections("SFP")
+        if sfp_section:
             pattern = (
                 r'PortID:\s*(\S+)\s*\n'
                 r'(.*?)'
-                r'(?=\n\s*PortID:|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+                r'(?=\n\s*PortID:|\Z)'
             )
             for m in re.finditer(pattern, sfp_section, re.DOTALL):
                 sfp_id = m.group(1)
                 block = m.group(2)
                 self._add_sfp(components, seen_serials, sfp_id, block)
 
-        pattern = (
-            r'(?:^|\n)\s*ID:\s*(\S+)\s*\n'
-            r'(.*?)'
-            r'SFP Info:\s*\n(.*?)'
-            r'(?=\n\s*(?:ID:|SFP Info:)|\n[A-Z][A-Za-z ]+-{5,}|\Z)'
+        ports_section = self._extract_sections(
+            "ETH Port", "FC Port", "SAS Port", "FCoE Port", "IB Port"
         )
-        for m in re.finditer(pattern, self.content, re.DOTALL):
-            port_id = m.group(1)
-            sfp_block = m.group(3)
-            self._add_sfp(components, seen_serials, port_id, sfp_block)
+        if ports_section:
+            pattern = (
+                r'(?:^|\n)\s*ID:\s*(\S+)\s*\n'
+                r'(.*?)'
+                r'SFP Info:\s*\n(.*?)'
+                r'(?=\n\s*(?:ID:|SFP Info:)|\Z)'
+            )
+            for m in re.finditer(pattern, ports_section, re.DOTALL):
+                port_id = m.group(1)
+                sfp_block = m.group(3)
+                self._add_sfp(components, seen_serials, port_id, sfp_block)
 
         return components
 
     def _add_sfp(self, components, seen_serials, sfp_id, block):
-        """Вспомогательный метод: извлекает SFP и добавляет в список.
-
-        Поддерживает оба формата полей:
-            V5: Vendor Name / Vendor PN / Vendor SN
-            V3: Vendor / Model / SN
-        """
+        """Вспомогательный метод: извлекает SFP и добавляет в список."""
         vendor_m = (re.search(r'Vendor\s+Name:\s*(.+)', block)
                     or re.search(r'Vendor:\s*(.+)', block))
         model_m  = (re.search(r'Vendor\s+PN:\s*(.+)', block)

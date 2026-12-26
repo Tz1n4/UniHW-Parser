@@ -47,14 +47,26 @@ class CustomerDialog(QDialog):
         cancel_btn.clicked.connect(self.reject)
         btn_row.addWidget(cancel_btn)
 
-        ok_btn = QPushButton(tr("cust_continue"))
-        ok_btn.setDefault(True)
-        ok_btn.clicked.connect(self.accept)
-        btn_row.addWidget(ok_btn)
+        self.ok_btn = QPushButton(tr("cust_continue"))
+        self.ok_btn.setAutoDefault(False)
+        self.ok_btn.clicked.connect(self.accept)
+        btn_row.addWidget(self.ok_btn)
 
         layout.addLayout(btn_row)
 
+        self.customer_edit.textChanged.connect(self._validate)
+        self.project_edit.textChanged.connect(self._validate)
+        self._validate()
+
         self.customer_edit.setFocus()
+
+    # --------------------------------------------------------------------------
+    # ВАЛИДАЦИЯ
+    # --------------------------------------------------------------------------
+
+    def _validate(self):
+        ok = bool(self.customer_edit.text().strip()) and bool(self.project_edit.text().strip())
+        self.ok_btn.setEnabled(ok)
 
     def values(self):
         return (
