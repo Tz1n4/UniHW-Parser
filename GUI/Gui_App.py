@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
     QDialog, QMenu, QComboBox
 )
-from PyQt6.QtCore import Qt, QSettings
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QGuiApplication, QColor, QAction, QKeySequence
 
 from GUI.GUI_Workers import SingleWorker, BatchWorker, QuickScanWorker, ServerArchiveFolderWorker
@@ -26,6 +26,7 @@ from GUI.GUI_Dialogs.GUI_Dialog_ZIP_Recheck import ZIPRecheckDialog
 from GUI.GUI_Styles import (
     STYLE_BTN_ACTIVE, STYLE_BTN_INACTIVE, STYLE_BTN_DARK, STYLE_BTN_DANGER
 )
+import Utils.Utils_Settings as S
 from Utils.Utils_Settings import (
     read_mode, write_mode, read_components, write_components,
     read_crm_enabled, read_crm_token,
@@ -44,9 +45,6 @@ class HuaHWTrackerGUI(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.settings = QSettings("Settings.ini", QSettings.Format.IniFormat)
-        self.settings.setFallbacksEnabled(False)
-
         self.worker = None
         self.scan_worker = None
         self.last_excel_path = ""
@@ -59,8 +57,12 @@ class HuaHWTrackerGUI(QMainWindow):
 
         self.init_ui()
         self.setAcceptDrops(True)
-        self._load_settings()
 
+        self.mode_combo.blockSignals(True)
+        self._load_settings()
+        self.mode_combo.blockSignals(False)
+
+        self._on_mode_changed(self.mode_combo.currentIndex())
         self._initializing = False
 
         try:
@@ -70,29 +72,29 @@ class HuaHWTrackerGUI(QMainWindow):
             pass
 
     # --------------------------------------------------------------------------
-    # QSETTINGS — ЗАГРУЗКА
+    # ЗАГРУЗКА
     # --------------------------------------------------------------------------
 
     def _load_settings(self):
         self.detailed_components = read_components()
 
-        start_mode = self.settings.value("General/start_mode", "last", type=str)
-        file_mode = read_mode()
+        saved_mode = read_mode()
 
-        if start_mode == "single":
-            idx = 0
-        elif start_mode == "batch":
-            idx = 1
-        else:
-            idx = 0 if file_mode == "single" else 1
+        if saved_mode not in (0, 1, 2, 3):
+            start_mode = S.get("start_mode", "last")
+            if start_mode == "single":
+                saved_mode = 0
+            elif start_mode == "batch":
+                saved_mode = 1
+            else:
+                saved_mode = 0
 
-        self.mode_combo.setCurrentIndex(idx)
-        self._on_mode_changed(idx)
+        self.mode_combo.setCurrentIndex(saved_mode)
 
-        last_file = self.settings.value("General/last_file", "", type=str)
-        last_folder = self.settings.value("General/last_folder", "", type=str)
+        last_file = S.get("last_file", "") or S.get("last_folder", "")
+        last_folder = S.get("last_folder", "") or S.get("last_file", "")
 
-        if self.is_batch_mode() or self.is_server_archive_folder_mode():
+        if saved_mode in (1, 3):
             if last_folder:
                 self.path_edit.setText(last_folder)
                 self._start_quick_scan(last_folder)
@@ -101,20 +103,17 @@ class HuaHWTrackerGUI(QMainWindow):
                 self.path_edit.setText(last_file)
                 self._start_quick_scan(last_file)
 
-        active_tab = self.settings.value("General/active_tab", 0, type=int)
+        active_tab = S.get_int("active_tab", 0)
         if 0 <= active_tab < self.tabs.count():
             self.tabs.setCurrentIndex(active_tab)
 
         self._restore_geometry()
 
     def _restore_geometry(self):
-        width = self.settings.value("Window/width", 1000, type=int)
-        height = self.settings.value("Window/height", 750, type=int)
-        x = self.settings.value("Window/x", -1, type=int)
-        y = self.settings.value("Window/y", -1, type=int)
-
-        width = max(width, 800)
-        height = max(height, 600)
+        width = max(S.get_int("width", 1000), 800)
+        height = max(S.get_int("height", 750), 600)
+        x = S.get_int("x", -1)
+        y = S.get_int("y", -1)
 
         if x >= 0 and y >= 0:
             screen = QGuiApplication.primaryScreen()
@@ -124,64 +123,54 @@ class HuaHWTrackerGUI(QMainWindow):
                    y + height > screen_geo.bottom() or y < screen_geo.top():
                     x = (screen_geo.width() - width) // 2
                     y = (screen_geo.height() - height) // 2
-
             self.resize(width, height)
             self.move(x, y)
         else:
             self.resize(width, height)
 
     # --------------------------------------------------------------------------
-    # QSETTINGS — СОХРАНЕНИЕ
+    # СОХРАНЕНИЕ
     # --------------------------------------------------------------------------
 
     def _save_settings(self):
-        path = self.path_edit.text().strip()
-        if path:
-            if self.is_batch_mode() or self.is_server_archive_folder_mode():
-                self.settings.setValue("General/last_folder", path)
-            else:
-                self.settings.setValue("General/last_file", path)
+        if getattr(self, "_initializing", False):
+            return
 
         write_components(self.detailed_components)
-        self.settings.setValue("General/active_tab", self.tabs.currentIndex())
+        S.set("active_tab", self.tabs.currentIndex())
+        S.set("start_mode", "last")
+        write_mode(None, self.current_mode_idx)
 
         geo = self.geometry()
-        self.settings.setValue("Window/width", geo.width())
-        self.settings.setValue("Window/height", geo.height())
-        self.settings.setValue("Window/x", geo.x())
-        self.settings.setValue("Window/y", geo.y())
-
-        self.settings.sync()
+        S.set("width", geo.width())
+        S.set("height", geo.height())
+        S.set("x", geo.x())
+        S.set("y", geo.y())
 
     def _save_on_change(self):
-        path = self.path_edit.text().strip()
-        if path:
-            if self.is_batch_mode() or self.is_server_archive_folder_mode():
-                self.settings.setValue("General/last_folder", path)
-            else:
-                self.settings.setValue("General/last_file", path)
+        if getattr(self, "_initializing", False):
+            return
 
         write_components(self.detailed_components)
-        self.settings.setValue("General/active_tab", self.tabs.currentIndex())
-        self.settings.sync()
+        S.set("active_tab", self.tabs.currentIndex())
+        S.set("start_mode", "last")
+        write_mode(None, self.current_mode_idx)
+
+    def _remember_path(self, path):
+        if not path:
+            return
+        S.set("last_file", path)
+        S.set("last_folder", path)
 
     def save_settings_on_quit(self):
         try:
             self._save_settings()
-            if self.is_batch_mode():
-                write_mode(True)
-            else:
-                write_mode(False)
         except Exception as e:
             print(f"Failed to save settings on quit: {e}")
 
     def closeEvent(self, event):
         try:
             self._save_settings()
-            if self.is_batch_mode():
-                write_mode(True)
-            else:
-                write_mode(False)
             try:
                 from Utils.Utils_Logger import info
                 info("GUI closed")
@@ -226,11 +215,10 @@ class HuaHWTrackerGUI(QMainWindow):
             self.path_edit.setPlaceholderText(tr("placeholder_folder"))
             self.browse_btn.setText(tr("btn_browse_folder"))
 
-        self.path_edit.clear()
-        self.last_excel_path = ""
-        self.open_folder_btn.setEnabled(False)
-
         if not self._initializing:
+            self.path_edit.clear()
+            self.last_excel_path = ""
+            self.open_folder_btn.setEnabled(False)
             self._save_on_change()
 
     # --------------------------------------------------------------------------
@@ -275,6 +263,7 @@ class HuaHWTrackerGUI(QMainWindow):
         if os.path.isdir(path):
             self.mode_combo.setCurrentIndex(1)
             self.path_edit.setText(path)
+            self._remember_path(path)
             self.append_to_console(f"[Drop] Folder dropped: {path}")
             self._save_on_change()
             self.tabs.setCurrentIndex(1)
@@ -285,6 +274,7 @@ class HuaHWTrackerGUI(QMainWindow):
             if low.endswith(".txt"):
                 self.mode_combo.setCurrentIndex(0)
                 self.path_edit.setText(path)
+                self._remember_path(path)
                 self.append_to_console(f"[Drop] File dropped: {path}")
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
@@ -292,14 +282,13 @@ class HuaHWTrackerGUI(QMainWindow):
             elif is_archive(path) and low.endswith(".zip") and os.path.basename(low).startswith("datacollect"):
                 self.mode_combo.setCurrentIndex(2)
                 self.path_edit.setText(path)
+                self._remember_path(path)
                 self.append_to_console(f"[Drop] Server archive dropped: {path}")
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(path)
             else:
-                QMessageBox.warning(
-                    self, tr("warning"), tr("err_drop_unsupported")
-                )
+                QMessageBox.warning(self, tr("warning"), tr("err_drop_unsupported"))
 
         event.acceptProposedAction()
 
@@ -308,9 +297,7 @@ class HuaHWTrackerGUI(QMainWindow):
     # --------------------------------------------------------------------------
 
     def init_ui(self):
-        self.setWindowTitle(
-            trf("app_title", name=PARSER_NAME, version=PARSER_VERSION)
-        )
+        self.setWindowTitle(trf("app_title", name=PARSER_NAME, version=PARSER_VERSION))
         self.setMinimumSize(800, 600)
 
         central_widget = QWidget()
@@ -321,7 +308,6 @@ class HuaHWTrackerGUI(QMainWindow):
 
         self._build_menu_bar()
 
-        # --- СТРОКА 1: режим + путь + обзор ---
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
 
@@ -368,7 +354,6 @@ class HuaHWTrackerGUI(QMainWindow):
 
         main_layout.addLayout(top_row)
 
-        # --- СТРОКА 2: кнопки действий ---
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
 
@@ -399,7 +384,6 @@ class HuaHWTrackerGUI(QMainWindow):
 
         main_layout.addLayout(btn_row)
 
-        # --- ВКЛАДКИ ---
         self.tabs = QTabWidget()
         self.tabs.setFont(QFont("Arial", 10))
         self.tabs.currentChanged.connect(self._save_on_change)
@@ -447,7 +431,6 @@ class HuaHWTrackerGUI(QMainWindow):
         self.tabs.addTab(self.systems_table, tr("tab_systems"))
         main_layout.addWidget(self.tabs, 1)
 
-        # --- СТАТУС-БАР + прогресс/очередь ---
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage(tr("ready"))
@@ -478,18 +461,14 @@ class HuaHWTrackerGUI(QMainWindow):
             if not self._check_crm_connection():
                 if warn:
                     warn("CRM2 unavailable — stock reconciliation skipped")
-                QMessageBox.warning(
-                    self,
-                    tr("warning"),
-                    tr("err_crm_no_connection")
-                )
+                QMessageBox.warning(self, tr("warning"), tr("err_crm_no_connection"))
 
         self._save_on_change()
 
         customer = ""
         project = ""
 
-        ask_customer = self.settings.value("General/ask_customer", True, type=bool)
+        ask_customer = S.get_bool("ask_customer", True)
         if ask_customer:
             dlg = CustomerDialog(self)
             if dlg.exec() != QDialog.DialogCode.Accepted:
@@ -507,10 +486,10 @@ class HuaHWTrackerGUI(QMainWindow):
         self.open_folder_btn.setEnabled(False)
         self.last_excel_path = ""
 
-        if self.settings.value("General/clear_console", True, type=bool):
+        if S.get_bool("clear_console", True):
             self.console.clear()
 
-        if self.settings.value("General/clear_table", True, type=bool):
+        if S.get_bool("clear_table", True):
             self.systems_table.setRowCount(0)
 
         self.progress_bar.setVisible(True)
@@ -518,8 +497,8 @@ class HuaHWTrackerGUI(QMainWindow):
         self.append_to_console("=" * 60)
 
         path = self.path_edit.text()
-        include_synthetic = self.settings.value("General/include_synthetic", False, type=bool)
-        verbose_logging = self.settings.value("General/verbose_logging", False, type=bool)
+        include_synthetic = S.get_bool("include_synthetic", False)
+        verbose_logging = S.get_bool("verbose_logging", False)
 
         if info:
             info(f"Parser start (mode={self.current_mode_idx}) path={path}")
@@ -529,9 +508,7 @@ class HuaHWTrackerGUI(QMainWindow):
             self.append_to_console(trf("console_folder", path=path))
             self.append_to_console("=" * 60)
             self.progress_bar.setRange(0, 0)
-            self.worker = ServerArchiveFolderWorker(
-                path, customer=customer, project=project
-            )
+            self.worker = ServerArchiveFolderWorker(path, customer=customer, project=project)
             self.worker.log_signal.connect(self.append_to_console)
             self.worker.system_signal.connect(self.add_system_row)
             self.worker.progress_signal.connect(self.update_batch_progress)
@@ -613,6 +590,7 @@ class HuaHWTrackerGUI(QMainWindow):
         )
         if file_path:
             self.path_edit.setText(file_path)
+            self._remember_path(file_path)
             self._save_on_change()
             self.tabs.setCurrentIndex(1)
             self._start_quick_scan(file_path)
@@ -622,12 +600,13 @@ class HuaHWTrackerGUI(QMainWindow):
         folder = QFileDialog.getExistingDirectory(self, tr("menu_open_folder"))
         if folder:
             self.path_edit.setText(folder)
+            self._remember_path(folder)
             self._save_on_change()
             self.tabs.setCurrentIndex(1)
             self._start_quick_scan(folder)
 
     def browse_input(self):
-        default_folder = self.settings.value("General/default_folder", "", type=str)
+        default_folder = S.get("default_folder", "")
         if not (default_folder and os.path.isdir(default_folder)):
             default_folder = ""
 
@@ -638,6 +617,7 @@ class HuaHWTrackerGUI(QMainWindow):
             )
             if file_path:
                 self.path_edit.setText(file_path)
+                self._remember_path(file_path)
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(file_path)
@@ -649,6 +629,7 @@ class HuaHWTrackerGUI(QMainWindow):
             )
             if folder:
                 self.path_edit.setText(folder)
+                self._remember_path(folder)
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(folder)
@@ -660,6 +641,7 @@ class HuaHWTrackerGUI(QMainWindow):
             )
             if folder:
                 self.path_edit.setText(folder)
+                self._remember_path(folder)
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(folder)
@@ -670,6 +652,7 @@ class HuaHWTrackerGUI(QMainWindow):
             )
             if file_path:
                 self.path_edit.setText(file_path)
+                self._remember_path(file_path)
                 self._save_on_change()
                 self.tabs.setCurrentIndex(1)
                 self._start_quick_scan(file_path)
@@ -725,9 +708,7 @@ class HuaHWTrackerGUI(QMainWindow):
     def update_batch_progress(self, current, total, filename):
         self.progress_bar.setRange(0, total)
         self.progress_bar.setValue(current)
-        self.queue_label.setText(
-            trf("queue_label", current=current, total=total, filename=filename)
-        )
+        self.queue_label.setText(trf("queue_label", current=current, total=total, filename=filename))
 
     def on_component_progress(self, text, percent):
         self.progress_bar.setRange(0, 100)
@@ -858,9 +839,7 @@ class HuaHWTrackerGUI(QMainWindow):
             return
 
         if not open_in_system(folder):
-            QMessageBox.critical(
-                self, tr("error"), trf("err_open_folder", e=folder)
-            )
+            QMessageBox.critical(self, tr("error"), trf("err_open_folder", e=folder))
 
     def append_to_console(self, text):
         self.console.append(text)
@@ -955,8 +934,8 @@ class HuaHWTrackerGUI(QMainWindow):
             pass
 
     def _pick_export_path(self, title, default_name, file_filter):
-        export_folder = self.settings.value("General/export_folder", "", type=str)
-        always_ask = self.settings.value("General/always_ask_export", True, type=bool)
+        export_folder = S.get("export_folder", "")
+        always_ask = S.get_bool("always_ask_export", True)
 
         if not always_ask and export_folder and os.path.isdir(export_folder):
             return os.path.join(export_folder, default_name)
@@ -1009,7 +988,7 @@ class HuaHWTrackerGUI(QMainWindow):
                 self.open_folder_btn.setEnabled(True)
                 self.append_to_console(f"Excel report ready: {os.path.basename(excel_path)}")
 
-                auto_open = self.settings.value("General/auto_open", False, type=bool)
+                auto_open = S.get_bool("auto_open", False)
                 if auto_open:
                     if not open_in_system(excel_path):
                         self.append_to_console(f"Auto-open failed: {excel_path}")
@@ -1138,11 +1117,7 @@ class HuaHWTrackerGUI(QMainWindow):
                 warn(f"Update check failed: {res['error']}")
             except Exception:
                 pass
-            QMessageBox.warning(
-                self,
-                tr("update_error_title"),
-                trf("update_error_text", e=res["error"])
-            )
+            QMessageBox.warning(self, tr("update_error_title"), trf("update_error_text", e=res["error"]))
             return
 
         if not res.get("available"):
@@ -1152,8 +1127,7 @@ class HuaHWTrackerGUI(QMainWindow):
             except Exception:
                 pass
             QMessageBox.information(
-                self,
-                tr("update_uptodate_title"),
+                self, tr("update_uptodate_title"),
                 trf("update_uptodate_text", version=PARSER_VERSION, latest=res.get("latest", ""))
             )
             return
@@ -1167,9 +1141,7 @@ class HuaHWTrackerGUI(QMainWindow):
         msg = QMessageBox(self)
         msg.setIcon(QMessageBox.Icon.Information)
         msg.setWindowTitle(tr("update_available_title"))
-        msg.setText(
-            trf("update_available_text", current=PARSER_VERSION, latest=res.get("latest", ""))
-        )
+        msg.setText(trf("update_available_text", current=PARSER_VERSION, latest=res.get("latest", "")))
 
         open_btn = None
         if res.get("url"):
@@ -1191,10 +1163,12 @@ class HuaHWTrackerGUI(QMainWindow):
         old_cleanup_enabled = read_log_cleanup_enabled()
         old_cleanup_days = read_log_cleanup_days()
 
-        dlg = SettingsDialog(self.settings, parent=self)
+        dlg = SettingsDialog(self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.detailed_components = read_components()
             self.status_bar.showMessage(tr("settings_saved"), 3000)
+
+            write_mode(None, self.current_mode_idx)
 
             try:
                 from Utils.Utils_Logger import info

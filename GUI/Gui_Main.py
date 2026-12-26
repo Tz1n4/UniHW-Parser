@@ -14,12 +14,10 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import QSettings
 
 from GUI.GUI_App import HuaHWTrackerGUI
 from Utils.Utils_Locale import set_language, DEFAULT_LANGUAGE
-
-_SETTINGS_PATH = os.path.join(_PROJECT_ROOT, "Settings.ini")
+import Utils.Utils_Settings as S
 
 
 def gui_main():
@@ -29,10 +27,7 @@ def gui_main():
 
     lang = DEFAULT_LANGUAGE
     try:
-        s = QSettings(_SETTINGS_PATH, QSettings.Format.IniFormat)
-        lang = s.value("General/language", DEFAULT_LANGUAGE, type=str)
-        s.sync()
-        del s
+        lang = S.get("language", DEFAULT_LANGUAGE)
     except Exception:
         pass
 

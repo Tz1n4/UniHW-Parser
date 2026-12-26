@@ -2,10 +2,6 @@
 # -*- coding: utf-8 -*-
 """
 GUI_Settings.py — Settings dialog for UniHW-Parser.
-Вид: слева список разделов, справа содержимое.
-Страница Self-test показывает результат прямо в окне.
-Секция CRM2: только токен (Bearer).
-Диагностика: логи (автоочистка, хранить N дней, открыть/очистить каталог).
 """
 
 import os
@@ -14,7 +10,7 @@ import subprocess
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout,
-    QGroupBox, QRadioButton, QCheckBox, QLineEdit,
+    QRadioButton, QCheckBox, QLineEdit,
     QPushButton, QLabel, QButtonGroup, QFileDialog,
     QMessageBox, QComboBox, QFormLayout, QApplication,
     QListWidget, QStackedWidget, QWidget,
@@ -25,9 +21,9 @@ from PyQt6.QtGui import QFont, QColor
 
 from Utils.Utils_Locale import (
     tr, trf,
-    set_language, get_language,
     AVAILABLE_LANGUAGES, DEFAULT_LANGUAGE,
 )
+import Utils.Utils_Settings as S
 from Utils.Utils_Settings import (
     read_crm_enabled, write_crm_enabled,
     read_crm_token, write_crm_token,
@@ -36,38 +32,15 @@ from Utils.Utils_Settings import (
 )
 
 
-DEFAULTS = {
-    "start_mode":        "last",
-    "default_folder":    "",
-    "export_folder":     "",
-    "always_ask_export": True,
-    "auto_open":         False,
-    "auto_open_details": False,
-    "include_synthetic": False,
-    "ask_customer":      True,
-    "clear_console":     True,
-    "clear_table":       True,
-    "verbose_logging":   False,
-    "language":          DEFAULT_LANGUAGE,
-    "detailed_components": "Controller,Disk,Power Supply,BBU,Fan,I/O Module,Expansion Board,SFP Module,Enclosure",
-    "log_cleanup_enabled": False,
-    "log_cleanup_days":    0,
-}
-
-
 class SettingsDialog(QDialog):
-    """Settings dialog. Reads/writes via the passed QSettings instance."""
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.settings = settings
 
         self.setWindowTitle(tr("settings_title"))
         self.setMinimumSize(720, 560)
 
-        self._lang_at_open = self.settings.value(
-            "General/language", DEFAULTS["language"], type=str
-        )
+        self._lang_at_open = S.get("language", DEFAULT_LANGUAGE)
 
         self._build_ui()
         self._load_from_settings()
@@ -83,7 +56,6 @@ class SettingsDialog(QDialog):
         body = QHBoxLayout()
         body.setSpacing(12)
 
-        # --- Левое меню разделов ---
         self.nav_list = QListWidget()
         self.nav_list.setFixedWidth(180)
         self.nav_list.setStyleSheet("""
@@ -94,17 +66,13 @@ class SettingsDialog(QDialog):
                 border-radius: 3px;
                 outline: none;
             }
-            QListWidget::item {
-                padding: 8px 10px;
-            }
+            QListWidget::item { padding: 8px 10px; }
             QListWidget::item:selected {
                 background-color: #2d2d2d;
                 color: #2196F3;
                 font-weight: bold;
             }
-            QListWidget::item:hover {
-                background-color: #2a2a2a;
-            }
+            QListWidget::item:hover { background-color: #2a2a2a; }
         """)
         self.nav_list.addItem(tr("settings_general"))
         self.nav_list.addItem(tr("settings_output"))
@@ -114,9 +82,7 @@ class SettingsDialog(QDialog):
 
         body.addWidget(self.nav_list)
 
-        # --- Правая часть: страницы ---
         self.stack = QStackedWidget()
-
         self.stack.addWidget(self._build_page_general())
         self.stack.addWidget(self._build_page_output())
         self.stack.addWidget(self._build_page_diagnostics())
@@ -129,7 +95,6 @@ class SettingsDialog(QDialog):
         self.nav_list.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav_list.setCurrentRow(0)
 
-        # --- Нижние кнопки ---
         btn_row = QHBoxLayout()
 
         self.reset_btn = QPushButton(tr("settings_reset"))
@@ -183,11 +148,9 @@ class SettingsDialog(QDialog):
         self.folder_edit = QLineEdit()
         self.folder_edit.setPlaceholderText(tr("settings_default_folder_ph"))
         folder_row.addWidget(self.folder_edit, 1)
-
         browse_btn = QPushButton(tr("browse"))
         browse_btn.clicked.connect(self._browse_folder)
         folder_row.addWidget(browse_btn)
-
         layout.addLayout(folder_row)
 
         layout.addSpacing(8)
@@ -200,11 +163,9 @@ class SettingsDialog(QDialog):
         self.export_edit = QLineEdit()
         self.export_edit.setPlaceholderText(tr("settings_default_folder_ph"))
         export_row.addWidget(self.export_edit, 1)
-
         export_browse_btn = QPushButton(tr("browse"))
         export_browse_btn.clicked.connect(self._browse_export_folder)
         export_row.addWidget(export_browse_btn)
-
         layout.addLayout(export_row)
 
         self.cb_always_ask_export = QCheckBox(tr("settings_always_ask_export"))
@@ -260,7 +221,6 @@ class SettingsDialog(QDialog):
 
         layout.addSpacing(8)
 
-        # --- Логи: автоочистка + дни ---
         self.cb_log_cleanup = QCheckBox(tr("settings_log_cleanup"))
         layout.addWidget(self.cb_log_cleanup)
 
@@ -275,7 +235,6 @@ class SettingsDialog(QDialog):
         days_row.addWidget(days_hint, 1)
         layout.addLayout(days_row)
 
-        # --- Кнопки: открыть / очистить каталог логов ---
         log_btns_row = QHBoxLayout()
 
         self.open_logs_btn = QPushButton(tr("settings_open_logs"))
@@ -413,9 +372,7 @@ class SettingsDialog(QDialog):
     # --------------------------------------------------------------------------
 
     def _load_from_settings(self):
-        s = self.settings
-
-        start_mode = s.value("General/start_mode", DEFAULTS["start_mode"], type=str)
+        start_mode = S.get("start_mode", "last")
         if start_mode == "single":
             self.rb_single.setChecked(True)
         elif start_mode == "batch":
@@ -423,39 +380,19 @@ class SettingsDialog(QDialog):
         else:
             self.rb_last.setChecked(True)
 
-        self.folder_edit.setText(
-            s.value("General/default_folder", DEFAULTS["default_folder"], type=str)
-        )
-        self.export_edit.setText(
-            s.value("General/export_folder", DEFAULTS["export_folder"], type=str)
-        )
+        self.folder_edit.setText(S.get("default_folder", ""))
+        self.export_edit.setText(S.get("export_folder", ""))
 
-        self.cb_always_ask_export.setChecked(
-            s.value("General/always_ask_export", DEFAULTS["always_ask_export"], type=bool)
-        )
-        self.cb_auto_open.setChecked(
-            s.value("General/auto_open", DEFAULTS["auto_open"], type=bool)
-        )
-        self.cb_auto_open_details.setChecked(
-            s.value("General/auto_open_details", DEFAULTS["auto_open_details"], type=bool)
-        )
-        self.cb_synthetic.setChecked(
-            s.value("General/include_synthetic", DEFAULTS["include_synthetic"], type=bool)
-        )
-        self.cb_ask_customer.setChecked(
-            s.value("General/ask_customer", DEFAULTS["ask_customer"], type=bool)
-        )
-        self.cb_clear_console.setChecked(
-            s.value("General/clear_console", DEFAULTS["clear_console"], type=bool)
-        )
-        self.cb_clear_table.setChecked(
-            s.value("General/clear_table", DEFAULTS["clear_table"], type=bool)
-        )
-        self.cb_verbose.setChecked(
-            s.value("General/verbose_logging", DEFAULTS["verbose_logging"], type=bool)
-        )
+        self.cb_always_ask_export.setChecked(S.get_bool("always_ask_export", True))
+        self.cb_auto_open.setChecked(S.get_bool("auto_open", False))
+        self.cb_auto_open_details.setChecked(S.get_bool("auto_open_details", False))
+        self.cb_synthetic.setChecked(S.get_bool("include_synthetic", False))
+        self.cb_ask_customer.setChecked(S.get_bool("ask_customer", True))
+        self.cb_clear_console.setChecked(S.get_bool("clear_console", True))
+        self.cb_clear_table.setChecked(S.get_bool("clear_table", True))
+        self.cb_verbose.setChecked(S.get_bool("verbose_logging", False))
 
-        cur_lang = s.value("General/language", DEFAULTS["language"], type=str)
+        cur_lang = S.get("language", DEFAULT_LANGUAGE)
         idx = self.lang_combo.findData(cur_lang)
         if idx >= 0:
             self.lang_combo.setCurrentIndex(idx)
@@ -467,31 +404,27 @@ class SettingsDialog(QDialog):
         self.log_cleanup_days_edit.setText(str(read_log_cleanup_days()))
 
     def _save_and_close(self):
-        s = self.settings
-
         if self.rb_single.isChecked():
-            s.setValue("General/start_mode", "single")
+            S.set("start_mode", "single")
         elif self.rb_batch.isChecked():
-            s.setValue("General/start_mode", "batch")
+            S.set("start_mode", "batch")
         else:
-            s.setValue("General/start_mode", "last")
+            S.set("start_mode", "last")
 
-        s.setValue("General/default_folder", self.folder_edit.text().strip())
-        s.setValue("General/export_folder", self.export_edit.text().strip())
-        s.setValue("General/always_ask_export", self.cb_always_ask_export.isChecked())
+        S.set("default_folder", self.folder_edit.text().strip())
+        S.set("export_folder", self.export_edit.text().strip())
+        S.set("always_ask_export", self.cb_always_ask_export.isChecked())
 
-        s.setValue("General/auto_open", self.cb_auto_open.isChecked())
-        s.setValue("General/auto_open_details", self.cb_auto_open_details.isChecked())
-        s.setValue("General/include_synthetic", self.cb_synthetic.isChecked())
-        s.setValue("General/ask_customer", self.cb_ask_customer.isChecked())
-        s.setValue("General/clear_console", self.cb_clear_console.isChecked())
-        s.setValue("General/clear_table", self.cb_clear_table.isChecked())
-        s.setValue("General/verbose_logging", self.cb_verbose.isChecked())
+        S.set("auto_open", self.cb_auto_open.isChecked())
+        S.set("auto_open_details", self.cb_auto_open_details.isChecked())
+        S.set("include_synthetic", self.cb_synthetic.isChecked())
+        S.set("ask_customer", self.cb_ask_customer.isChecked())
+        S.set("clear_console", self.cb_clear_console.isChecked())
+        S.set("clear_table", self.cb_clear_table.isChecked())
+        S.set("verbose_logging", self.cb_verbose.isChecked())
 
-        new_lang = self.lang_combo.currentData() or DEFAULTS["language"]
-        s.setValue("General/language", new_lang)
-
-        s.sync()
+        new_lang = self.lang_combo.currentData() or DEFAULT_LANGUAGE
+        S.set("language", new_lang)
 
         write_crm_enabled(self.cb_crm_enabled.isChecked())
         write_crm_token(self.crm_token_edit.text().strip())
@@ -518,7 +451,6 @@ class SettingsDialog(QDialog):
         current = self.folder_edit.text().strip()
         if not current or not os.path.isdir(current):
             current = ""
-
         folder = QFileDialog.getExistingDirectory(
             self, tr("settings_select_default_folder"), current
         )
@@ -529,7 +461,6 @@ class SettingsDialog(QDialog):
         current = self.export_edit.text().strip()
         if not current or not os.path.isdir(current):
             current = ""
-
         folder = QFileDialog.getExistingDirectory(
             self, tr("settings_select_export_folder"), current
         )
@@ -546,30 +477,23 @@ class SettingsDialog(QDialog):
         if answer != QMessageBox.StandardButton.Yes:
             return
 
-        if DEFAULTS["start_mode"] == "single":
-            self.rb_single.setChecked(True)
-        elif DEFAULTS["start_mode"] == "batch":
-            self.rb_batch.setChecked(True)
-        else:
-            self.rb_last.setChecked(True)
+        self.rb_last.setChecked(True)
+        self.folder_edit.setText("")
+        self.export_edit.setText("")
+        self.cb_always_ask_export.setChecked(True)
+        self.cb_auto_open.setChecked(False)
+        self.cb_auto_open_details.setChecked(False)
+        self.cb_synthetic.setChecked(False)
+        self.cb_ask_customer.setChecked(True)
+        self.cb_clear_console.setChecked(True)
+        self.cb_clear_table.setChecked(True)
+        self.cb_verbose.setChecked(False)
 
-        self.folder_edit.setText(DEFAULTS["default_folder"])
-        self.export_edit.setText(DEFAULTS["export_folder"])
-        self.cb_always_ask_export.setChecked(DEFAULTS["always_ask_export"])
-        self.cb_auto_open.setChecked(DEFAULTS["auto_open"])
-        self.cb_auto_open_details.setChecked(DEFAULTS["auto_open_details"])
-        self.cb_synthetic.setChecked(DEFAULTS["include_synthetic"])
-        self.cb_ask_customer.setChecked(DEFAULTS["ask_customer"])
-        self.cb_clear_console.setChecked(DEFAULTS["clear_console"])
-        self.cb_clear_table.setChecked(DEFAULTS["clear_table"])
-        self.cb_verbose.setChecked(DEFAULTS["verbose_logging"])
-
-        idx = self.lang_combo.findData(DEFAULTS["language"])
+        idx = self.lang_combo.findData(DEFAULT_LANGUAGE)
         if idx >= 0:
             self.lang_combo.setCurrentIndex(idx)
 
-        self.settings.setValue("General/detailed_components", DEFAULTS["detailed_components"])
-        self.settings.sync()
+        S.set("detailed_components", "Controller,Disk,Power Supply,BBU,Fan,I/O Module,Expansion Board,SFP Module,Enclosure")
 
         self.cb_crm_enabled.setChecked(False)
         self.crm_token_edit.setText("")
@@ -578,7 +502,7 @@ class SettingsDialog(QDialog):
         self.log_cleanup_days_edit.setText("0")
 
     # --------------------------------------------------------------------------
-    # ЛОГИ: открыть / очистить каталог
+    # ЛОГИ
     # --------------------------------------------------------------------------
 
     def _open_logs_folder(self):
@@ -634,7 +558,7 @@ class SettingsDialog(QDialog):
         self.crm_test_label.setText(msg)
 
     # --------------------------------------------------------------------------
-    # SELF-TEST (встроенный)
+    # SELF-TEST
     # --------------------------------------------------------------------------
 
     def _run_selftest(self):
@@ -659,10 +583,7 @@ class SettingsDialog(QDialog):
         ok_count = sum(1 for r in results if r["ok"])
         fail_count = len(results) - ok_count
 
-        self.selftest_summary.setText(
-            trf("selftest_result", ok=ok_count, fail=fail_count)
-        )
-
+        self.selftest_summary.setText(trf("selftest_result", ok=ok_count, fail=fail_count))
         self.selftest_table.setRowCount(0)
 
         for r in results:
