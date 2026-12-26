@@ -11,7 +11,7 @@ import os
 # 1. ОБЩИЕ СВЕДЕНИЯ О ПАРСЕРЕ
 # ==============================================================================
 
-PARSER_VERSION = "1.3.4"
+PARSER_VERSION = "1.3.4a"
 PARSER_NAME = "UniHW-Parser"
 
 SUPPORTED_VERSIONS_DESCRIPTION = {
